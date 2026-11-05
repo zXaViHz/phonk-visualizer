@@ -1,0 +1,21 @@
+AURA STUDIO — CÁCH NÉN ZIP LẠI
+
+Cách dễ nhất (khuyên dùng):
+1. Đóng web và cửa sổ START sau khi dựng video xong.
+2. Trong thư mục AuraStudio, nhấp đúp ZIP_LAI.cmd.
+3. Đợi thông báo “Đã tạo ZIP”. File ZIP nằm ngay bên ngoài thư mục AuraStudio.
+4. Gửi file ZIP đó. Người nhận giải nén toàn bộ rồi bấm START.cmd.
+
+ZIP_LAI.cmd tự giữ Python, FFmpeg, thư viện, font và model cần thiết.
+Ảnh, nhạc, video và lịch sử trong output/web không được đưa vào ZIP.
+Không cần cài phần mềm nén hoặc Python trên máy.
+
+Cách thủ công trong Windows:
+1. Đóng app, mở thư mục đang chứa AuraStudio.
+2. Chuột phải lên cả thư mục AuraStudio.
+3. Windows 11: Compress to / Nén thành → ZIP file.
+   Windows 10: Send to / Gửi đến → Compressed (zipped) folder.
+
+Lưu ý: cách thủ công đưa cả tệp cá nhân trong thư mục vào ZIP.
+Đừng chỉ chọn START.cmd hay chỉ chọn thư mục web: cần cả thư mục AuraStudio,
+gồm cả .runtime và .tools, thì máy khác mới giải nén là chạy được.

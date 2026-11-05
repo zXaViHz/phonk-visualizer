@@ -1,0 +1,166 @@
+"""Pillow compositor; rembg is imported only for raw character images."""
+from __future__ import annotations
+
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+
+from config import get_layout
+
+
+def load_source(path: Path) -> Image.Image:
+    with Image.open(path) as opened:
+        return ImageOps.exif_transpose(opened).convert("RGBA")
+
+
+def fit(image: Image.Image, size: tuple[int, int]) -> Image.Image:
+    return ImageOps.fit(image, size, method=Image.Resampling.LANCZOS)
+
+
+def text_layer(size: tuple[int, int], text: str, font: Path, font_size: int,
+               center: tuple[int, int], color: tuple, max_width: int,
+               condensed: bool = False) -> Image.Image:
+    layer = Image.new("RGBA", size)
+    if not text.strip():
+        return layer
+    draw = ImageDraw.Draw(layer)
+    face = ImageFont.truetype(str(font), font_size)
+    if condensed and text:
+        bounds = draw.textbbox((0, 0), text, font=face)
+        glyph = Image.new("RGBA", (bounds[2] - bounds[0], bounds[3] - bounds[1]))
+        ImageDraw.Draw(glyph).text((-bounds[0], -bounds[1]), text, font=face, fill=color)
+        if glyph.width > max_width:
+            glyph = glyph.resize((max_width, glyph.height), Image.Resampling.LANCZOS)
+        layer.alpha_composite(glyph, (center[0] - glyph.width // 2, center[1] - glyph.height // 2))
+        return layer
+    while draw.textbbox((0, 0), text, font=face)[2] > max_width and font_size > 10:
+        font_size -= 2
+        face = ImageFont.truetype(str(font), font_size)
+    draw.text(center, text, font=face, fill=color, anchor="mm")
+    return layer
+
+
+def aura_heading_layer(size: tuple[int, int], text: str, font: Path,
+                        opacity: float = .50) -> Image.Image:
+    """Oversized, translucent background lettering like the supplied reference.
+
+    Keep the broad letter proportions; the final A deliberately extends past
+    the right card edge instead of squeezing the whole word into a small box.
+    """
+    alpha = round(255 * opacity)
+    layer = text_layer(size, text, font, 360, (1150, 218),
+                       (255, 255, 255, alpha), 1050, condensed=True)
+    # Lanczos can overshoot at glyph edges; keep the promised translucency.
+    layer.putalpha(Image.fromarray(np.minimum(np.asarray(layer.getchannel("A")), alpha).astype(np.uint8)))
+    return layer
+
+
+def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int],
+                 raw: bool = False, title: str = "DOMINANCE",
+                 subtitle: str = "AURA BOOSTER", model: str = "u2netp",
+                 style: str = "classic", background_image: Path | None = None,
+                 heading: str = "AURA", overlay_text: bool = False,
+                 foreground_image: Path | None = None, heading_opacity: float = .50) -> Path:
+    L = get_layout(style)
+    reference = style == "youtube"
+    source = load_source(image)
+    # Flatten transparent artwork against black for the background.
+    opaque = Image.new("RGBA", source.size, (0, 0, 0, 255))
+    opaque.alpha_composite(source)
+    backdrop = opaque
+    if background_image:
+        background = load_source(background_image)
+        backdrop = Image.new("RGBA", background.size, (0, 0, 0, 255))
+        backdrop.alpha_composite(background)
+    outer = ImageEnhance.Brightness(
+        fit(backdrop, (L.width, L.height)).filter(
+            ImageFilter.GaussianBlur(10 if reference else 30))).enhance(0.85 if reference else 0.5)
+    yy, xx = np.ogrid[-1:1:complex(L.height), -1:1:complex(L.width)]
+    alpha = np.clip((xx * xx + yy * yy) * (38 if reference else 65), 0, 130).astype(np.uint8)
+    vignette = Image.new("RGBA", outer.size, (0, 0, 0, 0))
+    vignette.putalpha(Image.fromarray(alpha))
+    outer.alpha_composite(vignette)
+    shadow = Image.new("RGBA", outer.size)
+    ImageDraw.Draw(shadow).rectangle(
+        (L.card_x - 15, L.card_y - 15, L.card_x + L.card_w + 15, L.card_y + L.card_h + 15),
+        fill=(0, 0, 0, 190))
+    outer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(30)))
+    card = fit(opaque, (L.card_w, L.card_h))
+    if raw or overlay_text:
+        subject = None
+        if raw:
+            if foreground_image:
+                subject = load_source(foreground_image)
+            else:
+                try:
+                    from rembg import new_session, remove
+                except ImportError as exc:
+                    raise ValueError("Raw mode needs rembg and onnxruntime: pip install -r requirements.txt") from exc
+                print(f"Extracting foreground ({model}); first use may download model weights...", flush=True)
+                subject = remove(source, session=new_session(model, providers=["CPUExecutionProvider"]))
+        if reference:
+            # Subject is repositioned below; soften its original position in the
+            # backdrop so the input character does not appear twice in focus.
+            if raw:
+                card = card.filter(ImageFilter.GaussianBlur(40))
+            # Reserve the right half for the typography, with a soft dark fade
+            # rather than a rectangular text panel. Foreground is placed left.
+            fade = Image.new("RGBA", card.size)
+            ramp = np.clip((np.arange(L.card_w) / L.card_w - .32) / .38, 0, 1)
+            fade.putalpha(Image.fromarray(np.broadcast_to((ramp * 170).astype(np.uint8),
+                                                           (L.card_h, L.card_w)).copy()))
+            card.alpha_composite(fade)
+            card.alpha_composite(aura_heading_layer(card.size, heading, font, heading_opacity))
+            if subject is not None:
+                subject = subject.convert("RGBA")
+            bounds = (subject.getchannel("A").point(lambda a: 255 if a > 64 else 0).getbbox()
+                      if subject is not None else None)
+            if bounds:
+                cutout = subject.crop(bounds)
+                factor = min(900 / cutout.width, (L.card_h + 60) / cutout.height)
+                cutout = cutout.resize((round(cutout.width * factor), round(cutout.height * factor)),
+                                      Image.Resampling.LANCZOS)
+                card.alpha_composite(cutout, (max(-90, (790 - cutout.width) // 2),
+                                              L.card_h - cutout.height))
+            neon = text_layer(card.size, title, font, 88, (1124, 420), (*color, 255), 510, condensed=True)
+            secondary = text_layer(card.size, subtitle, font, 92, (1124, 530),
+                                    (255, 255, 255, 255), 700, condensed=True)
+        else:
+            card.alpha_composite(text_layer(card.size, heading, font, 260, (900, 260),
+                                             (245, 249, 245, round(255 * heading_opacity)), 1250))
+            if subject is not None:
+                card.alpha_composite(fit(subject.convert("RGBA"), card.size))
+            neon = text_layer(card.size, title, font, 68, (1050, 425), (*color, 255), 650)
+            secondary = text_layer(card.size, subtitle, font, 40, (1050, 500),
+                                    (255, 255, 255, 255), 650)
+        for sigma in ((8, 3) if reference else (16, 6)):
+            card.alpha_composite(neon.filter(ImageFilter.GaussianBlur(sigma)))
+        card.alpha_composite(neon)
+        card.alpha_composite(secondary)
+    outer.alpha_composite(card, (L.card_x, L.card_y))
+    decorations = Image.new("RGBA", outer.size)
+    draw = ImageDraw.Draw(decorations)
+    draw.rounded_rectangle((L.bar_x, L.bar_y, L.bar_x + L.bar_w - 1,
+                            L.bar_y + L.bar_h - 1), radius=L.bar_h // 2,
+                           fill=(160, 175, 160, 220) if reference else (80, 80, 80, 210))
+    draw.rectangle((L.card_x, L.card_y, L.card_x + L.card_w - 1,
+                    L.card_y + L.card_h - 1), outline=(*color, 40 if reference else 110), width=2)
+    if reference:
+        draw.line((L.card_x, L.card_y + L.card_h - 1,
+                   L.card_x + L.card_w - 1, L.card_y + L.card_h - 1), fill=(*color, 210), width=2)
+    outer.alpha_composite(decorations)
+    path = work / "temp_base_layout.png"
+    outer.save(path)
+    dot = Image.new("RGBA", (40, 40))
+    radius = 8 if reference else 7
+    ImageDraw.Draw(dot).ellipse((20 - radius, 20 - radius, 20 + radius, 20 + radius),
+                               fill=(*color, 255))
+    glow = dot.filter(ImageFilter.GaussianBlur(5))
+    glow.alpha_composite(dot)
+    glow.save(work / "playhead.png")
+    # Apply the same rounded viewport to the animated fill as the static track.
+    mask = Image.new("RGBA", (L.bar_w, L.bar_h), (0, 0, 0, 255))
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, L.bar_w - 1, L.bar_h - 1),
+                                           radius=L.bar_h // 2, fill=(255, 255, 255, 255))
+    mask.save(work / "progress-mask.png")
+    return path

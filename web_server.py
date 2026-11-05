@@ -1,0 +1,368 @@
+"""Local Vietnamese web studio. Start with start-web.cmd or python web_server.py."""
+from __future__ import annotations
+
+import argparse
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import sys
+import threading
+import time
+from typing import Literal
+from urllib.parse import urlsplit
+import uuid
+import webbrowser
+
+import anyio
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from audio_processor import probe_duration
+from config import AUDIO_EXTENSIONS, ROOT, find_binary, find_font, get_layout, parse_color
+from layout_builder import build_layout, load_source
+from web_store import ID_PATTERN, JobManager, StudioStore, clean_name, read_json, write_json
+
+MAX_IMAGE_BYTES = 30 * 1024**2
+MAX_AUDIO_BYTES = 20 * 1024**3
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+APP_ID = "aura-studio-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    video_name: str = Field(default="Aura Mix", min_length=1, max_length=100)
+    heading: str = Field(default="AURA", max_length=32)
+    title: str = Field(default="DOMINANCE", max_length=80)
+    subtitle: str = Field(default="AURA BOOSTER", max_length=80)
+    color: str = "#00FF00"
+    style: Literal["youtube", "classic"] = "youtube"
+    image_mode: Literal["overlay", "raw", "ready"] = "overlay"
+    shuffle: bool = False
+    seed: int = Field(default=42, ge=0, le=2**32 - 1)
+    gpu: bool = False
+    encoder: Literal["auto", "cpu", "amd", "nvidia"] = "cpu"
+    render_preset: Literal["balanced", "fast", "draft"] = "fast"
+    wave_strength: float = Field(default=1.25, ge=.5, le=2.5, allow_inf_nan=False)
+    heading_opacity: float = Field(default=.50, ge=.1, le=1, allow_inf_nan=False)
+
+    @field_validator("color")
+    @classmethod
+    def valid_color(cls, value: str) -> str:
+        parse_color(value)
+        return "#" + value.lstrip("#").upper()
+
+    @field_validator("heading", "title", "subtitle", "video_name")
+    @classmethod
+    def single_line(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class PreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    image_id: str = Field(pattern="^" + ID_PATTERN + "$")
+    settings: Settings = Field(default_factory=Settings)
+
+
+class RenderRequest(PreviewRequest):
+    audio_ids: list[str] = Field(min_length=1, max_length=300)
+    mode: Literal["preview", "full"] = "preview"
+    preview_seconds: float = Field(default=15, gt=0, le=60, allow_inf_nan=False)
+
+    @field_validator("audio_ids")
+    @classmethod
+    def valid_uploads(cls, values: list[str]) -> list[str]:
+        if any(not re.fullmatch(ID_PATTERN, value) for value in values):
+            raise ValueError("Mã tệp nhạc không hợp lệ.")
+        return values
+
+
+def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
+               ffprobe: str | None = None) -> FastAPI:
+    store = StudioStore(data_dir or ROOT / "output/web")
+    tool_error = None
+    try:
+        ffmpeg = find_binary("ffmpeg", ffmpeg)
+        ffprobe = find_binary("ffprobe", ffprobe)
+        find_font()
+    except ValueError as exc:
+        tool_error = str(exc)
+    manager = JobManager(store, ffmpeg or "", ffprobe or "")
+    preview_lock = threading.Lock()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        manager.start()
+        yield
+        await run_in_threadpool(manager.close)
+
+    app = FastAPI(title="Aura Studio", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.store, app.state.manager = store, manager
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+
+    @app.middleware("http")
+    async def local_requests(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and origin:
+            if origin.rstrip("/") != str(request.base_url).rstrip("/"):
+                return JSONResponse({"detail": "Chỉ nhận thao tác từ trang studio đang mở."}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(ValueError)
+    async def value_error(request: Request, exc: ValueError):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    def require_tools() -> None:
+        if tool_error:
+            raise HTTPException(503, "Chưa tìm thấy bộ dựng video. Mở ứng dụng bằng start-web.cmd. " + tool_error)
+
+    @app.get("/api/health")
+    def health():
+        return {"app": APP_ID, "release": "aura-speed-v6", "ready": tool_error is None, "error": tool_error,
+                "audio_extensions": sorted(AUDIO_EXTENSIONS), "image_limit": MAX_IMAGE_BYTES,
+                "audio_limit": MAX_AUDIO_BYTES}
+
+    def validate_upload(path: Path, metadata: dict) -> dict:
+        if metadata["kind"] == "image":
+            try:
+                with Image.open(path) as image:
+                    if image.width * image.height > 20_000_000:
+                        raise ValueError("Ảnh quá lớn. Hãy dùng ảnh tối đa 20 megapixel.")
+                    image.verify()
+                source = load_source(path)
+                metadata.update(width=source.width, height=source.height)
+            except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+                raise ValueError("Không đọc được ảnh. Hãy chọn ảnh JPG, PNG hoặc WebP hợp lệ.") from exc
+        else:
+            require_tools()
+            try:
+                metadata["duration"] = probe_duration(path, ffprobe)
+            except (ValueError, RuntimeError) as exc:
+                raise ValueError("Không đọc được nhạc trong tệp này. Hãy chọn tệp audio hợp lệ.") from exc
+        return metadata
+
+    @app.put("/api/uploads", status_code=201)
+    async def upload(request: Request, name: str = Query(min_length=1, max_length=512)):
+        filename = clean_name(name)
+        extension = Path(filename).suffix.lower()
+        kind = "image" if extension in IMAGE_EXTENSIONS else "audio" if extension in AUDIO_EXTENSIONS else None
+        if not kind:
+            raise HTTPException(415, "Định dạng chưa hỗ trợ. Ảnh: JPG/PNG/WebP. Nhạc: MP3/WAV/FLAC/M4A/AAC/OGG/OPUS.")
+        maximum = MAX_IMAGE_BYTES if kind == "image" else MAX_AUDIO_BYTES
+        length = request.headers.get("content-length")
+        if length and (not length.isdecimal() or int(length) > maximum):
+            raise HTTPException(413, "Tệp quá lớn: ảnh tối đa 30 MB, mỗi tệp nhạc tối đa 20 GB.")
+        upload_id = uuid.uuid4().hex
+        stored = upload_id + extension
+        temporary = store.uploads / (stored + ".part")
+        destination = store.uploads / stored
+        size = 0
+        try:
+            async with await anyio.open_file(temporary, "wb") as output:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > maximum:
+                        raise HTTPException(413, "Tệp vượt giới hạn dung lượng.")
+                    await output.write(chunk)
+            if not size:
+                raise HTTPException(422, "Tệp trống. Vui lòng chọn lại.")
+            metadata = {"id": upload_id, "name": filename, "stored": stored, "kind": kind,
+                        "bytes": size, "created": time.time()}
+            metadata = await run_in_threadpool(validate_upload, temporary, metadata)
+            temporary.replace(destination)
+            write_json(store.uploads / (upload_id + ".json"), metadata)
+            return store.public_upload(upload_id)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            # A failed upload must never leave a partially validated asset.
+            if not (store.uploads / (upload_id + ".json")).exists():
+                destination.unlink(missing_ok=True)
+            raise
+
+    @app.get("/api/uploads/{upload_id}")
+    def upload_info(upload_id: str):
+        return store.public_upload(upload_id)
+
+    @app.get("/api/uploads/{upload_id}/file")
+    def upload_file(upload_id: str):
+        metadata = store.upload(upload_id)
+        return FileResponse(store.upload_path(upload_id), filename=metadata["name"],
+                            content_disposition_type="inline")
+
+    def make_preview(payload: PreviewRequest) -> dict:
+        settings = payload.settings
+        image = store.upload_path(payload.image_id, "image")
+        key = hashlib.sha256(json.dumps({"version": 4, **payload.model_dump()},
+                                       sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
+        work = store.previews / key
+        with preview_lock:
+            if not (work / "temp_base_layout.png").is_file():
+                work.mkdir(exist_ok=True)
+                foreground = None
+                if settings.image_mode == "raw":
+                    foreground = store.subjects / (payload.image_id + ".png")
+                    if not foreground.is_file():
+                        from rembg import new_session, remove
+                        subject = remove(load_source(image), session=new_session("u2netp", providers=["CPUExecutionProvider"]))
+                        temporary = foreground.with_suffix(".part")
+                        subject.save(temporary, format="PNG")
+                        temporary.replace(foreground)
+                build_layout(image, work, find_font(), parse_color(settings.color), raw=settings.image_mode == "raw",
+                             title=settings.title, subtitle=settings.subtitle, style=settings.style,
+                             heading=settings.heading, overlay_text=settings.image_mode == "overlay",
+                             foreground_image=foreground, heading_opacity=settings.heading_opacity)
+        return {"id": key, "image_url": f"/api/previews/{key}", "layout": asdict(get_layout(settings.style))}
+
+    @app.post("/api/preview")
+    def preview(payload: PreviewRequest):
+        try:
+            return make_preview(payload)
+        except (RuntimeError, ImportError, OSError) as exc:
+            raise HTTPException(422, "Không dựng được ảnh xem trước. " + str(exc)) from exc
+
+    @app.get("/api/previews/{preview_id}")
+    def preview_image(preview_id: str):
+        from web_store import valid_id
+        path = store.previews / valid_id(preview_id) / "temp_base_layout.png"
+        if not path.is_file():
+            raise HTTPException(404, "Chưa có ảnh xem trước.")
+        return FileResponse(path, media_type="image/png")
+
+    @app.post("/api/jobs", status_code=202)
+    def create_job(payload: RenderRequest):
+        require_tools()
+        store.upload_path(payload.image_id, "image")
+        for upload_id in payload.audio_ids:
+            store.upload_path(upload_id, "audio")
+        return manager.create(payload.model_dump())
+
+    @app.get("/api/jobs")
+    def jobs():
+        manifests = sorted(store.jobs.glob("*/request.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]
+        return {"jobs": [manager.snapshot(p.parent.name) for p in manifests]}
+
+    @app.get("/api/jobs/{job_id}")
+    def job(job_id: str):
+        return manager.snapshot(job_id)
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str):
+        return manager.cancel(job_id)
+
+    @app.get("/api/jobs/{job_id}/files/{kind}")
+    def job_file(job_id: str, kind: Literal["video", "tracklist", "layout"], download: bool = False):
+        path = store.job_dir(job_id)
+        state = read_json(path / "state.json")
+        if kind != "layout" and state["status"] != "completed":
+            raise HTTPException(409, "Bản dựng chưa hoàn thành.")
+        file = {"video": path / "video.mp4", "tracklist": path / "tracklist.txt",
+                "layout": path / "work/temp_base_layout.png"}[kind]
+        if not file.is_file():
+            raise HTTPException(404, "Chưa có tệp này.")
+        manifest = read_json(path / "request.json")
+        stem = clean_name(manifest["settings"]["video_name"])
+        filename = stem + {"video": ".mp4", "tracklist": "-tracklist.txt", "layout": "-layout.png"}[kind]
+        return FileResponse(file, filename=filename, content_disposition_type="attachment" if download else "inline")
+
+    @app.get("/")
+    def home():
+        return FileResponse(ROOT / "web/index.html", media_type="text/html")
+
+    app.mount("/static", StaticFiles(directory=ROOT / "web"), name="static")
+    app.mount("/fonts", StaticFiles(directory=ROOT / "assets/fonts"), name="fonts")
+    return app
+
+
+def main() -> int:
+    import urllib.request
+    import uvicorn
+    parser = argparse.ArgumentParser(description="Mở Aura Studio trên máy này")
+    parser.add_argument("--port", type=int, default=8877)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--data-dir", type=Path)
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65515:
+        parser.error("Port phải nằm trong khoảng 1024–65515")
+    data = (args.data_dir or ROOT / "output/web").resolve()
+    data.mkdir(parents=True, exist_ok=True)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    # Reopen this studio when already running; avoid starting a second render queue.
+    for port in range(args.port, args.port + 20):
+        url = f"http://127.0.0.1:{port}"
+        try:
+            with opener.open(url + "/api/health", timeout=.15) as response:
+                if json.load(response).get("app") == APP_ID:
+                    print(f"Aura Studio đang chạy: {url}", flush=True)
+                    if not args.no_browser:
+                        webbrowser.open(url)
+                    return 0
+        except (OSError, ValueError):
+            continue
+    lock = (data / ".server.lock").open("a+b")
+    try:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            if not lock.read(1):
+                lock.write(b"1")
+                lock.flush()
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("Aura Studio đang khởi động. Hãy đợi vài giây rồi mở lại.", file=sys.stderr)
+        lock.close()
+        return 1
+    listener = None
+    try:
+        for port in range(args.port, args.port + 20):
+            candidate = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                candidate.bind(("127.0.0.1", port))
+                candidate.listen(128)
+                listener = candidate
+                break
+            except OSError:
+                candidate.close()
+        if listener is None:
+            raise RuntimeError("Không tìm được cổng trống để mở studio.")
+        url = f"http://127.0.0.1:{port}"
+        print(f"\nAura Studio: {url}\nGiữ cửa sổ này mở khi dựng video. Nhấn Ctrl+C để dừng.\n", flush=True)
+        if not args.no_browser:
+            def open_when_ready():
+                for _ in range(50):
+                    try:
+                        with opener.open(url + "/api/health", timeout=.3):
+                            webbrowser.open(url)
+                            return
+                    except OSError:
+                        time.sleep(.2)
+            threading.Thread(target=open_when_ready, daemon=True).start()
+        uvicorn.Server(uvicorn.Config(create_app(data), host="127.0.0.1", port=port, log_level="warning")).run(sockets=[listener])
+        return 0
+    finally:
+        if listener:
+            listener.close()
+        lock.close()
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("U2NET_HOME", str(ROOT / ".runtime/models"))
+    raise SystemExit(main())
