@@ -4,6 +4,8 @@ CLI Python tạo video mix Aura/Phonk **1920×1080, 30fps** từ ảnh riêng v�
 
 Font Montserrat Black đã có trong `assets/fonts/`, kèm giấy phép SIL OFL. Preset `classic` giữ bố cục 1440×810 theo đặc tả ban đầu.
 
+Xem [bản đồ cấu trúc dự án](PROJECT_STRUCTURE.md) để tìm nhanh mã nguồn web, bộ dựng video, kiểm tra và dữ liệu cục bộ.
+
 ## Bản portable — giải nén rồi bấm START
 
 Bản `AuraStudio-Portable-Windows-x64.zip` kèm Python 3.11, thư viện, FFmpeg/ffprobe, font và model tách nền `u2netp`. Giải nén toàn bộ, mở thư mục `AuraStudio` và nhấp đúp **START.cmd**. Không cần cài Python/FFmpeg/Node hoặc tải model mặc định. Dùng trên Windows 10/11 64-bit; không chạy trực tiếp trong file ZIP. Tệp cá nhân và lịch sử dựng không được đưa vào gói.

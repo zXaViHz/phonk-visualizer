@@ -1,8 +1,8 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'DOMINANCE',subtitle:'AURA BOOSTER',color:'#00FF00',style:'youtube',visualizer_mode:'phonk',techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.50,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
-const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
+const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'DOMINANCE',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,color:'#00FF00',style:'youtube',visualizer_mode:'phonk',techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.50,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
+const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
 const STORAGE_KEY = 'aura-studio-project-v1';
 const TERMINAL = new Set(['completed','failed','cancelled','interrupted']);
 const state = {image:null,audio:[],base:null,layout:null,ready:false,uploads:0,activeJob:null,currentAudioId:null,previewKey:null,dirty:true,pendingSeek:0,modeTransitionFrom:null,modeTransitionWaiting:false,modeTransitionStart:0,frameError:false};
@@ -83,6 +83,8 @@ function syncSettings() {
   $('color-value').textContent=settings.color;
   $('wave-strength-value').textContent=settings.wave_strength.toFixed(2)+'×';
   $('heading-opacity-value').textContent=Math.round(settings.heading_opacity*100)+'%';
+  $('title-scale-value').textContent=settings.title_scale+'%';
+  $('subtitle-scale-value').textContent=settings.subtitle_scale+'%';
   $('timeline-width-value').textContent=settings.timeline_width+'%';
   $('timeline-offset-value').textContent=(settings.timeline_offset>0?'+':'')+settings.timeline_offset+' px';
   $('techno-color-value').textContent=settings.techno_color;
@@ -100,12 +102,13 @@ function syncSettings() {
   $('heading-opacity').setAttribute('aria-valuetext',Math.round(settings.heading_opacity*100)+'% độ rõ chữ AURA');
   document.querySelectorAll('.swatch').forEach(node=>node.classList.toggle('selected',node.dataset.color===settings.color));
   const ready=settings.image_mode==='ready';
-  for(const id of ['heading','title','subtitle','heading-opacity']) $(id).disabled=ready;
+  for(const id of ['heading','title','subtitle','title-scale','subtitle-scale','heading-opacity']) $(id).disabled=ready;
   document.querySelectorAll('[data-heading-opacity]').forEach(node=>{
     const selected=Math.abs(Number(node.dataset.headingOpacity)-settings.heading_opacity)<.001;
     node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));node.disabled=ready;
   });
   $('heading-opacity-hint').textContent=ready?'Chữ nằm sẵn trong ảnh không chỉnh được độ mờ. Chọn “Giữ ảnh & thêm chữ” để thêm chữ AURA mới.':'Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.';
+  $('text-size-hint').textContent=ready?'Chữ đã có sẵn trong thumbnail không thể đổi cỡ. Hãy chọn ảnh chưa có chữ và chế độ thêm chữ.':'100% là cỡ mặc định. Thay đổi áp dụng cho cả xem trước và MP4, không đổi độ phân giải hay FPS.';
   $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':settings.image_mode==='raw'?'Tự tách nhân vật sang trái, đặt chữ lớn phía sau. Lần đầu có thể cần tải model.':'Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.';
   state.frameError=false;state.dirty=true;saveProject();queuePreview();updateControls();
 }

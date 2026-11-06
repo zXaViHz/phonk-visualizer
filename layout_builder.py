@@ -62,7 +62,8 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  heading: str = "AURA", overlay_text: bool = False,
                  foreground_image: Path | None = None, heading_opacity: float = .50,
                  timeline_width: int = 100, timeline_offset: int = 0,
-                 show_timeline_bar: bool = True, full_frame: bool = False) -> Path:
+                 show_timeline_bar: bool = True, full_frame: bool = False,
+                 title_scale: int = 100, subtitle_scale: int = 100) -> Path:
     L = customize_timeline(style, timeline_width, timeline_offset)
     reference = style == "youtube"
     source = load_source(image)
@@ -129,16 +130,18 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                                       Image.Resampling.LANCZOS)
                 card.alpha_composite(cutout, (max(-90, (790 - cutout.width) // 2),
                                               L.card_h - cutout.height))
-            neon = text_layer(card.size, title, font, 88, (1124, 420), (*color, 255), 510, condensed=True)
-            secondary = text_layer(card.size, subtitle, font, 92, (1124, 530),
+            neon = text_layer(card.size, title, font, round(88 * title_scale / 100),
+                              (1124, 420), (*color, 255), 510, condensed=True)
+            secondary = text_layer(card.size, subtitle, font, round(92 * subtitle_scale / 100), (1124, 530),
                                     (255, 255, 255, 255), 700, condensed=True)
         else:
             card.alpha_composite(text_layer(card.size, heading, font, 260, (900, 260),
                                              (245, 249, 245, round(255 * heading_opacity)), 1250))
             if subject is not None:
                 card.alpha_composite(fit(subject.convert("RGBA"), card.size))
-            neon = text_layer(card.size, title, font, 68, (1050, 425), (*color, 255), 650)
-            secondary = text_layer(card.size, subtitle, font, 40, (1050, 500),
+            neon = text_layer(card.size, title, font, round(68 * title_scale / 100),
+                              (1050, 425), (*color, 255), 650)
+            secondary = text_layer(card.size, subtitle, font, round(40 * subtitle_scale / 100), (1050, 500),
                                     (255, 255, 255, 255), 650)
         for sigma in ((8, 3) if reference else (16, 6)):
             card.alpha_composite(neon.filter(ImageFilter.GaussianBlur(sigma)))

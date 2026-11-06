@@ -53,6 +53,8 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
                             timeline_width=settings.get("timeline_width", 100),
                             timeline_offset=settings.get("timeline_offset", 0),
                             show_timeline_bar=settings.get("show_timeline_bar", True) and not mode_techno,
+                            title_scale=settings.get("title_scale", 100),
+                            subtitle_scale=settings.get("subtitle_scale", 100),
                             full_frame=mode_techno)
         tracks = []
         for upload_id in request["audio_ids"]:

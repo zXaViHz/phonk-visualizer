@@ -18,4 +18,6 @@ run.local.cmd
 *.log
 *.zip
 *.zip.part
+releases/*.zip.sha256.txt
+releases/*-build-*/
 .pytest_cache/

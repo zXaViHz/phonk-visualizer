@@ -45,6 +45,8 @@ class Settings(BaseModel):
     heading: str = Field(default="AURA", max_length=32)
     title: str = Field(default="DOMINANCE", max_length=80)
     subtitle: str = Field(default="AURA BOOSTER", max_length=80)
+    title_scale: int = Field(default=100, ge=50, le=150)
+    subtitle_scale: int = Field(default=100, ge=50, le=150)
     color: str = "#00FF00"
     style: Literal["youtube", "classic"] = "youtube"
     visualizer_mode: Literal["phonk", "techno"] = "phonk"
@@ -291,6 +293,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              foreground_image=foreground, heading_opacity=settings.heading_opacity,
                              timeline_width=settings.timeline_width, timeline_offset=settings.timeline_offset,
                              show_timeline_bar=settings.show_timeline_bar and not mode_techno,
+                             title_scale=settings.title_scale, subtitle_scale=settings.subtitle_scale,
                              full_frame=mode_techno)
         return {"id": key, "image_url": f"/api/previews/{key}",
                 "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset))}
