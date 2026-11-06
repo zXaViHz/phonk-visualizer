@@ -26,19 +26,34 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
 
     try:
         status("prepare", "Đang kiểm tra bộ dựng video…", .02)
-        encoder = check_encoder(ffmpeg, encoder="nvidia" if settings.get("gpu") else settings.get("encoder", "cpu"))
+        requested_encoder = "nvidia" if settings.get("gpu") else settings.get("encoder", "cpu")
+        try:
+            encoder = check_encoder(ffmpeg, encoder=requested_encoder)
+        except ValueError:
+            # A driver may expose an encoder name but fail to initialize its runtime.
+            # Try the other available GPU, then CPU, instead of failing the whole job.
+            if requested_encoder in {"auto", "cpu"}:
+                raise
+            encoder = check_encoder(ffmpeg, encoder="auto")
         work = job_dir / "work"
         work.mkdir(exist_ok=True)
-        color = parse_color(settings["color"])
-        status("layout", "Đang dựng ảnh và chữ…" if settings["image_mode"] != "raw"
+        mode_techno = settings.get("visualizer_mode", "phonk") == "techno"
+        color = parse_color(settings.get("techno_color", "#39FF14") if mode_techno else settings["color"])
+        status("layout", "Đang dựng ảnh và chữ…" if settings["image_mode"] != "raw" or mode_techno
                else "Đang tách nhân vật và dựng chữ…", .08)
         cached_subject = store.subjects / (request["image_id"] + ".png")
         base = build_layout(store.upload_path(request["image_id"], "image"), work, find_font(), color,
-                            raw=settings["image_mode"] == "raw", title=settings["title"],
-                            subtitle=settings["subtitle"], style=settings["style"], heading=settings["heading"],
-                            overlay_text=settings["image_mode"] == "overlay",
-                            foreground_image=cached_subject if cached_subject.is_file() else None,
-                            heading_opacity=settings.get("heading_opacity", .50))
+                            raw=settings["image_mode"] == "raw" and not mode_techno,
+                            title="" if mode_techno else settings["title"],
+                            subtitle="" if mode_techno else settings["subtitle"], style=settings["style"],
+                            heading="" if mode_techno else settings["heading"],
+                            overlay_text=settings["image_mode"] == "overlay" and not mode_techno,
+                            foreground_image=(cached_subject if cached_subject.is_file() and not mode_techno else None),
+                            heading_opacity=settings.get("heading_opacity", .50),
+                            timeline_width=settings.get("timeline_width", 100),
+                            timeline_offset=settings.get("timeline_offset", 0),
+                            show_timeline_bar=settings.get("show_timeline_bar", True) and not mode_techno,
+                            full_frame=mode_techno)
         tracks = []
         for upload_id in request["audio_ids"]:
             metadata = store.upload(upload_id, "audio")
@@ -55,10 +70,41 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
         status("render", "Đang dựng hình và sóng theo nhạc…", .45,
                total_duration=audio.total_duration, render_duration=audio.render_duration,
                encoder=encoder, render_preset=settings.get("render_preset", "fast"))
-        render_video(base, audio.path, work, job_dir / "video.mp4", find_font(), audio.total_duration,
-                     audio.render_duration, color, ffmpeg, gpu=settings["gpu"], style=settings["style"],
-                     progress_file=job_dir / "render-progress.txt", wave_strength=settings.get("wave_strength", 1.25),
-                     encoder=encoder, render_preset=settings.get("render_preset", "fast"))
+        render_options = dict(
+            gpu=settings["gpu"], style=settings["style"],
+            progress_file=job_dir / "render-progress.txt",
+            wave_strength=settings.get("wave_strength", 1.25), encoder=encoder,
+            render_preset=settings.get("render_preset", "fast"),
+            timeline_width=settings.get("timeline_width", 100),
+            timeline_offset=settings.get("timeline_offset", 0),
+            show_timeline_times=settings.get("show_timeline_times", True),
+            show_timeline_bar=settings.get("show_timeline_bar", True),
+            visualizer_mode=settings.get("visualizer_mode", "phonk"),
+            techno_text=settings.get("techno_text", "TECHNO MIX"), techno_color=color,
+            techno_bounce=settings.get("techno_bounce", 1),
+            techno_sensitivity=settings.get("techno_sensitivity", 1),
+            techno_effect=settings.get("techno_effect", "pulse"),
+            techno_shake=settings.get("techno_shake", .65))
+
+        def render() -> None:
+            render_video(base, audio.path, work, job_dir / "video.mp4", find_font(),
+                         audio.total_duration, audio.render_duration, color, ffmpeg, **render_options)
+
+        try:
+            render()
+        except RuntimeError as exc:
+            message = str(exc).lower()
+            gpu_runtime_error = encoder in {"h264_amf", "h264_nvenc"} and any(
+                token in message for token in ("h264_amf", "h264_nvenc", "cuvid", "cuda", "amf", "gpu"))
+            if not gpu_runtime_error:
+                raise
+            encoder = check_encoder(ffmpeg, encoder="cpu")
+            render_options["encoder"] = encoder
+            (work / "render.mp4").unlink(missing_ok=True)
+            status("render", "GPU không khởi tạo được; đang tiếp tục bằng CPU, giữ nguyên Full HD…", .45,
+                   total_duration=audio.total_duration, render_duration=audio.render_duration,
+                   encoder=encoder, render_preset=settings.get("render_preset", "fast"))
+            render()
         shutil.copyfile(audio.tracklist, job_dir / "tracklist.txt")
         write_json(job_dir / "state.json", {"status": "completed", "stage": "completed", "progress": 1,
                                             "message": "Video đã sẵn sàng!", "updated": time.time(),

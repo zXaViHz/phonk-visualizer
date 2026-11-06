@@ -2,9 +2,10 @@ from pathlib import Path
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
-from zip_portable import package_files, repack
+from zip_portable import package_files, preflight, repack
 
 
 class PortableZipTests(unittest.TestCase):
@@ -12,7 +13,7 @@ class PortableZipTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "AuraStudio"
             required = (".runtime/python/python.exe", ".tools/ffmpeg/ffmpeg.exe", ".tools/ffmpeg/ffprobe.exe",
-                        "START.cmd", "web_server.py", "web/index.html", "zip_portable.py", "ZIP_LAI.cmd")
+                        "START.cmd", "web_server.py", "web_resources.py", "web/index.html", "zip_portable.py", "ZIP_LAI.cmd")
             for name in required:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -23,7 +24,9 @@ class PortableZipTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"private test fixture")
             output = root.parent / "portable.zip"
-            result = repack(root, output)
+            with patch("zip_portable.preflight", return_value={}) as check:
+                result = repack(root, output)
+            check.assert_called_once_with(root)
             self.assertEqual(result["release"], "aura-speed-v5")
             with zipfile.ZipFile(output) as bundle:
                 names = bundle.namelist()
@@ -37,6 +40,18 @@ class PortableZipTests(unittest.TestCase):
             self.assertTrue(output.with_suffix(".zip.sha256.txt").is_file())
             with self.assertRaises(ValueError):
                 repack(root, output)
+
+    def test_preflight_rejects_missing_resource_module(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1] / ".validation") as directory:
+            with self.assertRaisesRegex(ValueError, "web_resources.py"):
+                preflight(Path(directory))
+
+    def test_preflight_rejects_failed_import(self):
+        root = Path(__file__).resolve().parents[1]
+        failure = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "No module named starlette"})()
+        with patch("zip_portable.subprocess.run", return_value=failure):
+            with self.assertRaisesRegex(ValueError, "starlette"):
+                preflight(root)
 
     def test_incomplete_source_folder_is_not_mislabelled_portable(self):
         with tempfile.TemporaryDirectory() as directory:

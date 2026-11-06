@@ -313,9 +313,12 @@ class JobManager:
                 continue
             if job_id is None:
                 return
-            path = self.store.job_dir(job_id)
+            path = self.store.jobs / job_id
             try:
                 with self.lock:
+                    # Cancelled queued jobs may have been deleted before dequeue.
+                    if not (path / "request.json").is_file():
+                        continue
                     state = read_json(path / "state.json")
                     if state["status"] != "queued" or self.stopping.is_set():
                         continue

@@ -1,7 +1,7 @@
 """Shared geometry and safe external-tool helpers (Python 3.11+)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import math
 import os
@@ -50,6 +50,18 @@ def get_layout(style: str) -> Layout:
     if style == "classic":
         return LAYOUT
     raise ValueError(f"Unknown visual style: {style}")
+
+
+def customize_timeline(style: str, width_percent: int = 100, vertical_offset: int = 0) -> Layout:
+    """Place the right-aligned progress bar and its labels within the artwork card."""
+    layout = get_layout(style)
+    width = round(layout.bar_w * width_percent / 100 / 2) * 2
+    width = max(240, min(layout.bar_w, width))
+    x = layout.bar_x + layout.bar_w - width
+    y = max(layout.card_y + 40, min(layout.card_y + layout.card_h - 65,
+                                    layout.bar_y + vertical_offset))
+    return replace(layout, bar_x=x, bar_y=y, bar_w=width,
+                   timer_y=y - (layout.bar_y - layout.timer_y))
 
 
 def parse_color(value: str) -> tuple[int, int, int]:

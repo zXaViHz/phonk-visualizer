@@ -28,9 +28,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from audio_processor import probe_duration
-from config import AUDIO_EXTENSIONS, ROOT, find_binary, find_font, get_layout, parse_color
+from config import AUDIO_EXTENSIONS, ROOT, customize_timeline, find_binary, find_font, get_layout, parse_color
 from layout_builder import build_layout, load_source
 from web_store import ID_PATTERN, JobManager, StudioStore, clean_name, read_json, write_json
+from web_resources import Resources, ResourceBusy, ResourceFailure
 
 MAX_IMAGE_BYTES = 30 * 1024**2
 MAX_AUDIO_BYTES = 20 * 1024**3
@@ -46,14 +47,25 @@ class Settings(BaseModel):
     subtitle: str = Field(default="AURA BOOSTER", max_length=80)
     color: str = "#00FF00"
     style: Literal["youtube", "classic"] = "youtube"
+    visualizer_mode: Literal["phonk", "techno"] = "phonk"
+    techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
+    techno_color: str = "#39FF14"
+    techno_effect: Literal["pulse", "glitch", "dream", "strobe"] = "pulse"
+    techno_bounce: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
+    techno_sensitivity: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
+    techno_shake: float = Field(default=.65, ge=0, le=1.5, allow_inf_nan=False)
     image_mode: Literal["overlay", "raw", "ready"] = "overlay"
     shuffle: bool = False
     seed: int = Field(default=42, ge=0, le=2**32 - 1)
     gpu: bool = False
-    encoder: Literal["auto", "cpu", "amd", "nvidia"] = "cpu"
+    encoder: Literal["auto", "cpu", "amd", "nvidia"] = "auto"
     render_preset: Literal["balanced", "fast", "draft"] = "fast"
     wave_strength: float = Field(default=1.25, ge=.5, le=2.5, allow_inf_nan=False)
     heading_opacity: float = Field(default=.50, ge=.1, le=1, allow_inf_nan=False)
+    timeline_width: int = Field(default=100, ge=40, le=100)
+    timeline_offset: int = Field(default=0, ge=-100, le=100)
+    show_timeline_times: bool = True
+    show_timeline_bar: bool = True
 
     @field_validator("color")
     @classmethod
@@ -61,7 +73,13 @@ class Settings(BaseModel):
         parse_color(value)
         return "#" + value.lstrip("#").upper()
 
-    @field_validator("heading", "title", "subtitle", "video_name")
+    @field_validator("techno_color")
+    @classmethod
+    def valid_techno_color(cls, value: str) -> str:
+        parse_color(value)
+        return "#" + value.lstrip("#").upper()
+
+    @field_validator("heading", "title", "subtitle", "video_name", "techno_text")
     @classmethod
     def single_line(cls, value: str) -> str:
         return " ".join(value.split())
@@ -131,9 +149,50 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         if tool_error:
             raise HTTPException(503, "Chưa tìm thấy bộ dựng video. Mở ứng dụng bằng start-web.cmd. " + tool_error)
 
+    resources = Resources(manager)
+
+    @app.get("/api/resources")
+    def resource_list():
+        try:
+            with manager.lock, preview_lock:
+                return {"resources": resources.inventory()}
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(409, "Không thể đọc an toàn danh sách tài nguyên. Kiểm tra tệp và thử lại.") from exc
+
+    @app.delete("/api/resources/{kind}/{resource_id}")
+    def delete_resource(kind: Literal["job", "upload", "subject", "preview", "work"],
+                        resource_id: str, confirm: bool = False):
+        if not confirm:
+            raise HTTPException(422, "Cần xác nhận trước khi xóa vĩnh viễn.")
+        try:
+            with manager.lock, preview_lock:
+                return resources.delete(kind, resource_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Tài nguyên không còn tồn tại. Hãy tải lại danh sách.") from exc
+        except ResourceBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ResourceFailure as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (OSError, KeyError, TypeError) as exc:
+            raise HTTPException(409, "Không thể xóa an toàn. Hãy tải lại danh sách và thử lại.") from exc
+
+    @app.post("/api/resources/cleanup")
+    def cleanup_resources(confirm: bool = False):
+        if not confirm:
+            raise HTTPException(422, "Cáº§n xÃ¡c nháº­n trÆ°á»›c khi dọn tài nguyên vĩnh viễn.")
+        try:
+            with manager.lock, preview_lock:
+                return resources.delete_all()
+        except ResourceBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ResourceFailure as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(409, "Không thể dọn an toàn toàn bộ tài nguyên. Hãy tải lại danh sách rồi thử lại.") from exc
+
     @app.get("/api/health")
     def health():
-        return {"app": APP_ID, "release": "aura-speed-v6", "ready": tool_error is None, "error": tool_error,
+        return {"app": APP_ID, "release": "aura-speed-v9", "ready": tool_error is None, "error": tool_error,
                 "audio_extensions": sorted(AUDIO_EXTENSIONS), "image_limit": MAX_IMAGE_BYTES,
                 "audio_limit": MAX_AUDIO_BYTES}
 
@@ -207,14 +266,15 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 4, **payload.model_dump()},
+        key = hashlib.sha256(json.dumps({"version": 8, **payload.model_dump()},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:
             if not (work / "temp_base_layout.png").is_file():
                 work.mkdir(exist_ok=True)
+                mode_techno = settings.visualizer_mode == "techno"
                 foreground = None
-                if settings.image_mode == "raw":
+                if settings.image_mode == "raw" and not mode_techno:
                     foreground = store.subjects / (payload.image_id + ".png")
                     if not foreground.is_file():
                         from rembg import new_session, remove
@@ -222,16 +282,24 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                         temporary = foreground.with_suffix(".part")
                         subject.save(temporary, format="PNG")
                         temporary.replace(foreground)
-                build_layout(image, work, find_font(), parse_color(settings.color), raw=settings.image_mode == "raw",
-                             title=settings.title, subtitle=settings.subtitle, style=settings.style,
-                             heading=settings.heading, overlay_text=settings.image_mode == "overlay",
-                             foreground_image=foreground, heading_opacity=settings.heading_opacity)
-        return {"id": key, "image_url": f"/api/previews/{key}", "layout": asdict(get_layout(settings.style))}
+                accent = settings.techno_color if mode_techno else settings.color
+                build_layout(image, work, find_font(), parse_color(accent), raw=settings.image_mode == "raw",
+                             title="" if mode_techno else settings.title,
+                             subtitle="" if mode_techno else settings.subtitle, style=settings.style,
+                             heading="" if mode_techno else settings.heading,
+                             overlay_text=settings.image_mode == "overlay" and not mode_techno,
+                             foreground_image=foreground, heading_opacity=settings.heading_opacity,
+                             timeline_width=settings.timeline_width, timeline_offset=settings.timeline_offset,
+                             show_timeline_bar=settings.show_timeline_bar and not mode_techno,
+                             full_frame=mode_techno)
+        return {"id": key, "image_url": f"/api/previews/{key}",
+                "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset))}
 
     @app.post("/api/preview")
     def preview(payload: PreviewRequest):
         try:
-            return make_preview(payload)
+            with manager.lock:
+                return make_preview(payload)
         except (RuntimeError, ImportError, OSError) as exc:
             raise HTTPException(422, "Không dựng được ảnh xem trước. " + str(exc)) from exc
 
@@ -246,15 +314,17 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     @app.post("/api/jobs", status_code=202)
     def create_job(payload: RenderRequest):
         require_tools()
-        store.upload_path(payload.image_id, "image")
-        for upload_id in payload.audio_ids:
-            store.upload_path(upload_id, "audio")
-        return manager.create(payload.model_dump())
+        with manager.lock:
+            store.upload_path(payload.image_id, "image")
+            for upload_id in payload.audio_ids:
+                store.upload_path(upload_id, "audio")
+            return manager.create(payload.model_dump())
 
     @app.get("/api/jobs")
     def jobs():
-        manifests = sorted(store.jobs.glob("*/request.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]
-        return {"jobs": [manager.snapshot(p.parent.name) for p in manifests]}
+        with manager.lock:
+            manifests = sorted(store.jobs.glob("*/request.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]
+            return {"jobs": [manager.snapshot(p.parent.name) for p in manifests]}
 
     @app.get("/api/jobs/{job_id}")
     def job(job_id: str):

@@ -5,14 +5,16 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
 import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
 APP_FILES = (
-    "config.py", "audio_processor.py", "layout_builder.py", "video_renderer.py", "reactive_spectrum.py",
-    "main.py", "web_server.py", "web_store.py", "web_worker.py", "zip_portable.py",
+    "config.py", "audio_processor.py", "layout_builder.py", "video_renderer.py", "reactive_spectrum.py", "techno_visualizer.py",
+    "main.py", "web_server.py", "web_store.py", "web_resources.py", "web_worker.py", "zip_portable.py",
     "START.cmd", "start-web.cmd", "run.cmd", "ZIP_LAI.cmd", "README.md", "VALIDATION.md",
     "requirements.txt", "requirements-dev.txt", "requirements-lock-win-py311.txt",
     "HUONG_DAN.txt", "CACH_ZIP_LAI.txt", "THIRD_PARTY_NOTICES.txt",
@@ -38,6 +40,38 @@ def digest(path: Path) -> str:
     return result.hexdigest()
 
 
+def preflight(root: Path) -> dict:
+    """Import using only the bundled interpreter and verify module origins."""
+    root = root.resolve()
+    required = ("web_resources.py", "techno_visualizer.py", ".runtime/python/python311._pth")
+    for name in required:
+        if not (root / name).is_file():
+            raise ValueError("Incomplete portable runtime: missing " + name)
+    script = """
+import importlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1]).resolve()
+assert pathlib.Path(sys.executable).resolve().is_relative_to(root), sys.executable
+origins = {}
+for name in ('fastapi', 'starlette', 'uvicorn', 'PIL', 'numpy', 'web_server', 'web_resources', 'web_worker', 'video_renderer', 'techno_visualizer'):
+    module = importlib.import_module(name)
+    path = pathlib.Path(module.__file__).resolve()
+    assert path.is_relative_to(root), (name, str(path))
+    origins[name] = str(path.relative_to(root))
+print(json.dumps(origins))
+"""
+    env = {key: value for key, value in os.environ.items()
+           if key.upper() not in {"PYTHONPATH", "PYTHONHOME"}}
+    env.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    try:
+        result = subprocess.run([str(root / ".runtime/python/python.exe"), "-B", "-c", script, str(root)],
+                                cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("Portable import preflight failed: " + str(exc)) from exc
+    if result.returncode:
+        raise ValueError("Portable import preflight failed:\n" + result.stdout + result.stderr)
+    return json.loads(result.stdout)
+
+
 def repack(root: Path, output: Path) -> dict:
     for required in (".runtime/python/python.exe", ".tools/ffmpeg/ffmpeg.exe", ".tools/ffmpeg/ffprobe.exe",
                      "START.cmd", "web_server.py", "web/index.html"):
@@ -46,10 +80,11 @@ def repack(root: Path, output: Path) -> dict:
                              + ". Hãy dùng thư mục AuraStudio đã giải nén đầy đủ.")
     if output.exists():
         raise ValueError("ZIP đã tồn tại, hãy chọn tên khác: " + str(output))
+    preflight(root)
     output.parent.mkdir(parents=True, exist_ok=True)
     files = package_files(root)
     print(f"Đang kiểm tra và nén {len(files)} tệp. Có thể mất vài phút…", flush=True)
-    manifest = {"product": "Aura Studio Portable", "platform": "Windows x64", "release": "aura-speed-v6",
+    manifest = {"product": "Aura Studio Portable", "platform": "Windows x64", "release": "aura-speed-v9",
                 "entry_point": "START.cmd", "user_data_included": False,
                 "files": {path.relative_to(root).as_posix(): digest(path) for path in files}}
     temp = output.with_name(output.name + "." + uuid.uuid4().hex + ".part")
@@ -70,7 +105,7 @@ def repack(root: Path, output: Path) -> dict:
         checksum = digest(output)
         output.with_suffix(".zip.sha256.txt").write_text(checksum + "  " + output.name + "\n", encoding="ascii")
         return {"archive": str(output), "bytes": output.stat().st_size, "sha256": checksum,
-                "files": len(files), "release": "aura-speed-v5"}
+                "files": len(files), "release": "aura-speed-v9"}
     finally:
         temp.unlink(missing_ok=True)
 

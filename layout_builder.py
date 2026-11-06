@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
-from config import get_layout
+from config import customize_timeline, get_layout
 
 
 def load_source(path: Path) -> Image.Image:
@@ -60,13 +60,20 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  subtitle: str = "AURA BOOSTER", model: str = "u2netp",
                  style: str = "classic", background_image: Path | None = None,
                  heading: str = "AURA", overlay_text: bool = False,
-                 foreground_image: Path | None = None, heading_opacity: float = .50) -> Path:
-    L = get_layout(style)
+                 foreground_image: Path | None = None, heading_opacity: float = .50,
+                 timeline_width: int = 100, timeline_offset: int = 0,
+                 show_timeline_bar: bool = True, full_frame: bool = False) -> Path:
+    L = customize_timeline(style, timeline_width, timeline_offset)
     reference = style == "youtube"
     source = load_source(image)
     # Flatten transparent artwork against black for the background.
     opaque = Image.new("RGBA", source.size, (0, 0, 0, 255))
     opaque.alpha_composite(source)
+    path = work / "temp_base_layout.png"
+    if full_frame:
+        fit(opaque, (L.width, L.height)).save(path)
+        _write_playback_assets(work, color, reference, L)
+        return path
     backdrop = opaque
     if background_image:
         background = load_source(background_image)
@@ -140,17 +147,22 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
     outer.alpha_composite(card, (L.card_x, L.card_y))
     decorations = Image.new("RGBA", outer.size)
     draw = ImageDraw.Draw(decorations)
-    draw.rounded_rectangle((L.bar_x, L.bar_y, L.bar_x + L.bar_w - 1,
-                            L.bar_y + L.bar_h - 1), radius=L.bar_h // 2,
-                           fill=(160, 175, 160, 220) if reference else (80, 80, 80, 210))
+    if show_timeline_bar:
+        draw.rounded_rectangle((L.bar_x, L.bar_y, L.bar_x + L.bar_w - 1,
+                                L.bar_y + L.bar_h - 1), radius=L.bar_h // 2,
+                               fill=(160, 175, 160, 220) if reference else (80, 80, 80, 210))
     draw.rectangle((L.card_x, L.card_y, L.card_x + L.card_w - 1,
                     L.card_y + L.card_h - 1), outline=(*color, 40 if reference else 110), width=2)
     if reference:
         draw.line((L.card_x, L.card_y + L.card_h - 1,
                    L.card_x + L.card_w - 1, L.card_y + L.card_h - 1), fill=(*color, 210), width=2)
     outer.alpha_composite(decorations)
-    path = work / "temp_base_layout.png"
     outer.save(path)
+    _write_playback_assets(work, color, reference, L)
+    return path
+
+
+def _write_playback_assets(work: Path, color: tuple[int, int, int], reference: bool, L) -> None:
     dot = Image.new("RGBA", (40, 40))
     radius = 8 if reference else 7
     ImageDraw.Draw(dot).ellipse((20 - radius, 20 - radius, 20 + radius, 20 + radius),
@@ -163,4 +175,3 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, L.bar_w - 1, L.bar_h - 1),
                                            radius=L.bar_h // 2, fill=(255, 255, 255, 255))
     mask.save(work / "progress-mask.png")
-    return path

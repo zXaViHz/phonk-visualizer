@@ -14,6 +14,8 @@ Sóng phiên bản mới đo năng lượng bass, phổ tần và RMS âm lượ
 
 Chữ AURA theo ảnh mẫu mới: **khổ lớn, nét rộng, trắng trong suốt**, hòa màu nền và hơi tràn mép phải của card. Mặc định **50%** để dễ nhìn hơn. Ngay dưới ô “Chữ lớn phía sau”, khung **Độ rõ chữ AURA** cho phép kéo 10–100% hoặc bấm nhanh **Mờ 30% / Vừa 50% / Rõ 80%**. Chọn 25–35% nếu muốn chữ mờ gần mẫu, 50–80% khi ảnh nền nhiều chi tiết. Thay đổi hiện trong preview và được áp dụng khi xuất MP4. Với thumbnail đã có chữ, các thông số này không sửa được chữ đã nằm trong pixel của ảnh; hãy chọn “Giữ ảnh & thêm chữ” để thêm chữ AURA mới.
 
+Trong **Thiết lập video → Chỉnh thanh thời gian**, bạn có thể đổi độ dài thanh, nâng/hạ vị trí và ẩn/hiện thời gian đã chạy cùng tổng thời lượng. Preview và MP4 dùng cùng vị trí. Tổng thời lượng tự lấy từ nhạc để thanh tiến độ luôn khớp video.
+
 ### Cách ZIP lại
 
 Trong bản portable đã giải nén, đóng app rồi nhấp đúp **ZIP_LAI.cmd**. ZIP mới được tạo ngay bên ngoài thư mục `AuraStudio`, giữ đủ runtime/model/FFmpeg và tự bỏ qua ảnh, nhạc, video, lịch sử cá nhân. Xem `CACH_ZIP_LAI.txt` để biết cách thao tác thủ công bằng Windows. Khi nén thủ công, phải nén **cả thư mục AuraStudio**, gồm `.runtime` và `.tools`, để người nhận giải nén rồi bấm START là chạy.
@@ -51,9 +53,10 @@ Web mặc định tại **http://127.0.0.1:8877**. Nếu cổng đang bận, ứ
 
 1. Bấm **Thả ảnh vào đây** để chọn thumbnail của bạn.
 2. Sửa **Chữ lớn phía sau**, **Tiêu đề chính**, **Dòng phụ** và chọn màu.
-3. Bấm **Thêm nhạc** hoặc kéo thả một/nhiều tệp audio. Web tự đọc thời lượng và hiện danh sách; dùng mũi tên để đổi thứ tự.
-4. Nhấn nút phát dưới khung hình để nghe và xem sóng trực tiếp từ audio.
-5. Bấm **Thử 15 giây** để xuất clip thử, hoặc **Tạo video** để dựng hết nhạc. Khi xong, xem video và tải **MP4** / **tracklist** ngay trên web.
+3. Chọn **Preset hiệu ứng**: Phonk giữ kiểu hiện tại; Techno phủ ảnh kín khung, thêm HUD chữ neon, hai hàng sóng đối xứng bung từ giữa ra ngoài và hạt sáng. Chọn thêm Beat Pulse, Digital Glitch, Dream Bloom hoặc Night Drive; chỉnh riêng lực kick, độ rung và độ nhạy sóng.
+4. Bấm **Thêm nhạc** hoặc kéo thả một/nhiều tệp audio. Web tự đọc thời lượng và hiện danh sách; dùng mũi tên để đổi thứ tự.
+5. Nhấn nút phát dưới khung hình để nghe và xem hiệu ứng trực tiếp từ audio.
+6. Bấm **Thử 15 giây** để xuất clip thử, hoặc **Tạo video** để dựng hết nhạc. Khi xong, xem video và tải **MP4** / **tracklist** ngay trên web.
 
 Ba cách dùng ảnh:
 
@@ -175,6 +178,26 @@ Nhạc được chuẩn hóa từng bài thành FLAC stereo 44.1 kHz rồi ghép
 CPU dùng x264 `veryfast`, CRF 20; âm thanh đầu ra AAC 192 kbps, pixel format yuv420p, MP4 faststart. `--test 15` giới hạn thời lượng video; thời gian xử lý thực tế phụ thuộc máy, model tách nền và encoder, không đảm bảo hoàn thành trong 5 giây.
 
 Đầu ra được encode vào file tạm trước khi chuyển sang tên cuối. Khi lỗi hoặc Ctrl+C, giữ thư mục tạm và log để kiểm tra; chạy lại không tự tiếp tục. Mặc định dọn file tạm khi thành công.
+
+## Quản lý tài nguyên Aura Studio
+
+Mở **Tài nguyên** trên thanh điều hướng để xem tên, mã và dung lượng thực tế rồi xóa từng mục sau khi xác nhận:
+
+- **Video và lịch sử**: xóa cả MP4, tracklist, lịch sử, log và thư mục dựng của bản đó.
+- **Ảnh và nhạc tải lên**: xóa dữ liệu và metadata; thiết kế cũ dùng tệp này cần tải lên lại. Không xóa tệp gốc ngoài studio.
+- **Ảnh tách nền, xem trước và tệp dựng tạm**: xóa cache tách nền, từng bộ xem trước hoặc thư mục `work` của bản dựng đã dừng. Xóa `work` giữ video/tracklist/lịch sử nhưng mất thumbnail và một số dữ liệu chẩn đoán. Dung lượng `work` đã nằm trong tổng bản dựng, không cộng hai lần.
+
+Xóa là vĩnh viễn, không có thùng rác hay dọn tự động hàng loạt. Danh sách và lịch sử được cập nhật sau mỗi thao tác. Chỉ quản lý dữ liệu studio trong `output/web` (hoặc `--data-dir`), không dọn `input`, model hay đầu ra CLI. Tệp tải lên dở dang/không có metadata không được tự động xóa.
+
+Bản dựng chờ/chạy và mọi ảnh/nhạc/cache tách nền đang được dùng đều bị khóa xóa; xem trước bị khóa khi còn bất kỳ bản dựng hoạt động nào (cache cũ chưa lưu liên kết ảnh nguồn). Tạo bản dựng, tạo xem trước và xóa dùng chung khóa để tránh tranh chấp. Trạng thái hỏng sẽ khóa xóa an toàn; liên kết, junction và đường dẫn thoát khỏi vùng dữ liệu bị từ chối. Không sửa trực tiếp thư mục dữ liệu trong lúc studio hoạt động. Nếu tệp đang mở hoặc bị khóa, thao tác có thể chỉ xóa được một phần: thông báo nêu dung lượng đã xóa, giữ metadata lịch sử khi có thể, rồi tải lại và thử lại sau khi đóng tệp. Không có cơ chế hoàn tác các tệp đã xóa thành công.
+
+**Nạp mã máy chủ mới an toàn:** chờ toàn bộ hàng đợi hoàn tất (hoặc chủ động hủy từ giao diện), nhấn `Ctrl+C` trong cửa sổ máy chủ, đợi tiến trình thoát, mở lại `start-web.cmd`, rồi `Ctrl+F5` trong trình duyệt. Chỉ mở lại launcher khi máy chủ cũ còn chạy sẽ mở phiên cũ, không nạp Python mới. Dừng máy chủ giữa chừng sẽ đánh dấu bản dựng đang chạy là gián đoạn.
+
+Kiểm thử tài nguyên chỉ tạo fixture riêng trong `.validation/resources-*`, không khởi động worker hay đụng dữ liệu thật:
+
+```powershell
+.\.runtime\python\python.exe -m unittest discover -s tests -p test_resources.py -v
+```
 
 ## Kiểm thử
 

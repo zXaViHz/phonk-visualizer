@@ -1,5 +1,13 @@
 # Validation — 2026-11-04
 
+## Timeline controls — 2026-11-06
+
+Added persistent settings for progress-bar width (40–100%), vertical offset (−100 to +100 px), and elapsed/total labels. The shared timeline layout feeds the still artwork, browser canvas, FFmpeg graph and 720p output; the audio duration continues to drive the timeline. The preview cache key was versioned to render updated layouts. Python source parsing, JavaScript syntax, field wiring, timeline geometry and render-graph label toggling were checked. The running local server had an active user render at 56% with an estimated 4m49s remaining, so it was left untouched; restart to load this version after that export finishes.
+
+## Portable resource packaging — 2026-11-05
+
+Both initial builds and `ZIP_LAI.cmd` repacks include `web_resources.py` and run an import preflight with the packaged interpreter before writing a ZIP. The preflight checks FastAPI, Starlette, Uvicorn, Pillow, NumPy and server/resource/worker modules, rejecting imports resolved outside the portable folder. Extract the entire archive before starting; do not merge it into an older installation. A missing-module traceback alone does not establish that the archive omitted that package; compare the extracted files against `MANIFEST.json` before diagnosing extraction or copying problems.
+
 ## Speed-v6 — 2026-11-05
 
 All **27 tests passed** in 12.127 seconds with actual FFmpeg integration. The encoded beat test now checks balanced, fast and native-720p draft outputs, including stronger kicks and quiet gaps. Timeline tests decode mixed-rate mono/stereo WAV/FLAC/MP3 inputs through the generated FFconcat manifest and verify the exact combined PCM sample count, final MP4 duration, moving progress, timers and spectrum. Web tests cover preview/full export, original-upload preservation, range playback/download and cancellation.

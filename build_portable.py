@@ -11,6 +11,7 @@ import time
 import zipfile
 
 from config import ROOT
+from zip_portable import preflight
 
 
 def main() -> None:
@@ -24,7 +25,7 @@ def main() -> None:
     stage = output / (args.name + "-build-" + str(time.time_ns())) / "AuraStudio"
     stage.mkdir(parents=True)
     for name in ("config.py", "audio_processor.py", "layout_builder.py", "video_renderer.py",
-                 "reactive_spectrum.py", "main.py", "web_server.py", "web_store.py", "web_worker.py",
+                 "reactive_spectrum.py", "techno_visualizer.py", "main.py", "web_server.py", "web_store.py", "web_resources.py", "web_worker.py",
                  "START.cmd", "start-web.cmd", "run.cmd", "ZIP_LAI.cmd", "zip_portable.py",
                  "CACH_ZIP_LAI.txt", "README.md", "VALIDATION.md",
                  "requirements.txt", "requirements-dev.txt", "requirements-lock-win-py311.txt"):
@@ -94,8 +95,10 @@ Muốn chuyển máy: đóng app rồi chép nguyên thư mục AuraStudio.
         "Microsoft Visual C++ runtime DLLs, Microsoft Corporation.\n"
         "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist\n",
         encoding="utf-8")
+    imports = preflight(stage)
+    print(json.dumps({"preflight": imports}), flush=True)
     files = sorted(path for path in stage.rglob("*") if path.is_file())
-    manifest = {"product": "Aura Studio Portable", "platform": "Windows x64", "release": "aura-speed-v6",
+    manifest = {"product": "Aura Studio Portable", "platform": "Windows x64", "release": "aura-speed-v9",
                 "entry_point": "START.cmd", "user_data_included": False,
                 "files": {path.relative_to(stage).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                           for path in files}}

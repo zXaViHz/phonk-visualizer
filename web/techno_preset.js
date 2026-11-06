@@ -1,0 +1,115 @@
+'use strict';
+
+class TechnoVisualizerPreset {
+  constructor() {
+    this.kickPulse = 0;
+    this.prevKickEnergy = 0;
+    this.lastBeatTime = 0;
+    this.currentEffect = null;
+    this.smoothedBars = new Float32Array(28);
+    this.particles = Array.from({length:40},(_,i)=>this.createParticle(i));
+  }
+
+  createParticle(index) {
+    let seed=(index+1)*0x9e3779b1>>>0;
+    const random=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296;};
+    return {x:random(),y:random(),radius:1.5+random()*4.5,speedY:.00004+random()*.00012,
+      speedX:(random()-.5)*.00006,alpha:.2+random()*.5};
+  }
+
+  reset() {
+    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=0;this.currentEffect=null;this.smoothedBars.fill(0);
+  }
+
+  selectEffect(effect) {
+    if(effect!==this.currentEffect){this.currentEffect=effect;this.kickPulse=Math.max(this.kickPulse,.34);}
+  }
+
+  render(ctx,canvas,freqData,bgMedia,options={}) {
+    const width=canvas.width,height=canvas.height,text=(options.text||'TECHNO MIX').trim().toUpperCase();
+    const accent=options.accent||'#39FF14';
+    const effect=options.effect||'pulse';
+    const profile=({pulse:{shake:1,zoom:.09,flash:.18,ghost:.08},glitch:{shake:1.35,zoom:.075,flash:.12,ghost:.2},dream:{shake:.45,zoom:.045,flash:.08,ghost:.1},strobe:{shake:.85,zoom:.085,flash:.55,ghost:.04}})[effect]||{shake:1,zoom:.09,flash:.18,ghost:.08};
+    const channels=accent.match(/[\da-f]{2}/gi)?.map(value=>parseInt(value,16))||[57,255,20];
+    const tint=(amount)=>`rgb(${channels.map(value=>Math.round(value+(255-value)*amount)).join(',')})`;
+    const bounce=Math.max(.5,Math.min(2,Number(options.bounceIntensity)||1));
+    const sensitivity=Math.max(.5,Math.min(2,Number(options.sensitivity)||1));
+    const now=performance.now();
+    this.selectEffect(effect);
+    let kickEnergy=0;
+    for(let i=1;i<=5;i++)kickEnergy+=Math.pow((freqData?.[i]||0)/255,1.6);
+    kickEnergy/=5;
+    const onset=kickEnergy>.14&&kickEnergy-this.prevKickEnergy>.018&&now-this.lastBeatTime>210;
+    if(onset){this.lastBeatTime=now;this.kickPulse=Math.max(this.kickPulse,Math.min(1,(.48+kickEnergy*1.15)*bounce));}
+    else this.kickPulse*=effect==='dream'?.84:.78;
+    this.kickPulse=Math.max(this.kickPulse,Math.min(.5,kickEnergy*.65*bounce));
+    this.prevKickEnergy=kickEnergy;
+    const motion=this.kickPulse*Math.max(0,Number(options.shakeIntensity??.65))*profile.shake;
+
+    ctx.save();ctx.clearRect(0,0,width,height);
+    if(bgMedia){
+      const scale=1.02+this.kickPulse*profile.zoom;
+      const shakeX=Math.sin(now*.047)*motion*18,shakeY=Math.cos(now*.061)*motion*10;
+      const tilt=Math.sin(now*.035)*motion*.006;
+      ctx.save();ctx.translate(width/2+shakeX,height/2+shakeY);ctx.rotate(tilt);ctx.scale(scale,scale);
+      const tonal=effect==='dream'?'hue-rotate(18deg) saturate(145%)':effect==='glitch'?'hue-rotate(5deg) saturate(135%)':'';
+      ctx.filter=`${tonal} brightness(${100+Math.round(this.kickPulse*(18+profile.flash*26))}%) contrast(${106+Math.round(this.kickPulse*18)}%) saturate(${110+Math.round(this.kickPulse*28)}%)`;
+      ctx.drawImage(bgMedia,-width/2,-height/2,width,height);ctx.restore();
+      if(this.kickPulse>.12&&profile.ghost>.08){
+        ctx.save();ctx.globalAlpha=this.kickPulse*profile.ghost;ctx.filter=`hue-rotate(${effect==='glitch'?72:28}deg) saturate(175%) contrast(115%)`;
+        ctx.translate(width/2+shakeX+7*profile.shake,height/2+shakeY-3);ctx.rotate(tilt);ctx.scale(scale,scale);
+        ctx.drawImage(bgMedia,-width/2,-height/2,width,height);ctx.restore();
+      }
+      if(effect==='glitch'||effect==='strobe'){
+        const scanY=(now*.18)%height;ctx.save();ctx.globalAlpha=this.kickPulse*(effect==='strobe'?.4:.22);ctx.fillStyle=effect==='strobe'?'#FFFFFF':accent;
+        ctx.shadowColor=accent;ctx.shadowBlur=24;ctx.fillRect(0,scanY,width,Math.max(3,height*.004));ctx.restore();
+      }
+    }else{ctx.fillStyle='#050a05';ctx.fillRect(0,0,width,height);}
+
+    ctx.save();
+    for(const p of this.particles){
+      const speed=1+this.kickPulse*3.5;p.y-=p.speedY*speed;p.x+=p.speedX*speed;
+      if(p.y<-.05)p.y=1.05;if(p.x<-.05)p.x=1.05;if(p.x>1.05)p.x=-.05;
+      ctx.beginPath();ctx.arc(p.x*width,p.y*height,p.radius*(1+this.kickPulse*.3),0,Math.PI*2);
+      ctx.fillStyle=accent;ctx.globalAlpha=Math.min(.9,p.alpha*(.7+this.kickPulse*.5));ctx.shadowColor=accent;ctx.shadowBlur=12;ctx.fill();
+    }
+    ctx.restore();ctx.globalAlpha=1;
+
+    const centerX=width/2,centerY=height*.76,hudScale=1+this.kickPulse*.065;
+    const hudX=Math.sin(now*.047)*motion*12,hudY=Math.cos(now*.061)*motion*8;
+    ctx.save();ctx.translate(centerX+hudX,centerY+hudY);ctx.rotate(Math.sin(now*.035)*this.kickPulse*.003);ctx.scale(hudScale,hudScale);
+    let fontSize=Math.round(width*.052);ctx.textAlign='center';ctx.textBaseline='middle';
+    const setFont=()=>{ctx.font=`900 ${fontSize}px Orbitron,Montserrat,'Arial Black',sans-serif`;if('letterSpacing' in ctx)ctx.letterSpacing=`${Math.round(fontSize*.1)}px`;};
+    setFont();while(ctx.measureText(text).width>width*.84&&fontSize>18){fontSize-=2;setFont();}
+    const textWidth=ctx.measureText(text).width||width*.48,numBars=56;
+    const spectrumWidth=Math.min(width*.78,textWidth*1.12),step=spectrumWidth/numBars;
+    const barWidth=Math.max(2.5,step*.58),maxHeight=fontSize*.86,topY=-fontSize*.78,bottomY=fontSize*.78;
+    const topGradient=ctx.createLinearGradient(0,topY-maxHeight,0,topY);
+    topGradient.addColorStop(0,tint(.45));topGradient.addColorStop(.55,tint(.18));topGradient.addColorStop(1,accent);
+    const bottomGradient=ctx.createLinearGradient(0,bottomY,0,bottomY+maxHeight);
+    bottomGradient.addColorStop(0,accent);bottomGradient.addColorStop(.45,tint(.18));bottomGradient.addColorStop(1,tint(.45));
+    const drawBar=(x,baseline,h,direction)=>{
+      const extent=Math.max(4,h);ctx.fillStyle=direction<0?topGradient:bottomGradient;ctx.beginPath();
+      ctx.roundRect(x,direction<0?baseline-extent:baseline-extent*.18,barWidth,extent*1.18,2);ctx.fill();
+    };
+    ctx.save();ctx.shadowColor=accent;ctx.shadowBlur=10+this.kickPulse*18;
+    for(let i=0;i<28;i++){
+      const bin=2+Math.round(Math.pow((27-i)/27,1.7)*Math.max(1,(freqData?.length||2)-3));
+      const raw=Math.min(1,(freqData?.[bin]||0)/255*sensitivity*1.4);
+      this.smoothedBars[i]=this.smoothedBars[i]*.56+raw*.44;
+      const extent=Math.min(maxHeight,Math.pow(this.smoothedBars[i],.88)*(1+this.kickPulse*.24)*maxHeight);
+      for(const mirror of [i,55-i]){
+        const x=-spectrumWidth/2+mirror*step;
+        drawBar(x,topY,extent,-1);
+        drawBar(x,bottomY,extent,1);
+      }
+    }
+    ctx.restore();
+    ctx.shadowColor=accent;ctx.shadowBlur=28+this.kickPulse*35;ctx.fillStyle=accent;ctx.fillText(text,0,0);
+    ctx.shadowColor=accent;ctx.shadowBlur=8;ctx.strokeStyle=tint(.48);ctx.lineWidth=2;ctx.strokeText(text,0,0);
+    ctx.shadowColor=accent;ctx.shadowBlur=3;ctx.fillStyle=tint(.25);ctx.fillText(text,0,0);
+    ctx.restore();ctx.restore();
+  }
+}
+
+window.TechnoVisualizerPreset=TechnoVisualizerPreset;
