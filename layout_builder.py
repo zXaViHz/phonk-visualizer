@@ -111,29 +111,33 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
             # backdrop so the input character does not appear twice in focus.
             if raw:
                 card = card.filter(ImageFilter.GaussianBlur(40))
-            # Reserve the right half for the typography, with a soft dark fade
-            # rather than a rectangular text panel. Foreground is placed left.
+            # Keep typography in the left half and let the character dominate
+            # the right, matching the close-up playlist reference.
             fade = Image.new("RGBA", card.size)
-            ramp = np.clip((np.arange(L.card_w) / L.card_w - .32) / .38, 0, 1)
+            ramp = np.clip((.72 - np.arange(L.card_w) / L.card_w) / .48, 0, 1)
             fade.putalpha(Image.fromarray(np.broadcast_to((ramp * 170).astype(np.uint8),
                                                            (L.card_h, L.card_w)).copy()))
             card.alpha_composite(fade)
-            card.alpha_composite(aura_heading_layer(card.size, heading, font, heading_opacity))
+            heading_layer = Image.new("RGBA", card.size)
+            heading_text = text_layer(card.size, heading, font, 360, (570, 218),
+                                      (255, 255, 255, round(255 * heading_opacity)), 1080,
+                                      condensed=True)
+            heading_layer.alpha_composite(heading_text)
+            card.alpha_composite(heading_layer)
             if subject is not None:
                 subject = subject.convert("RGBA")
             bounds = (subject.getchannel("A").point(lambda a: 255 if a > 64 else 0).getbbox()
                       if subject is not None else None)
             if bounds:
                 cutout = subject.crop(bounds)
-                factor = min(900 / cutout.width, (L.card_h + 60) / cutout.height)
+                factor = min(1100 / cutout.width, (L.card_h * 1.24) / cutout.height)
                 cutout = cutout.resize((round(cutout.width * factor), round(cutout.height * factor)),
                                       Image.Resampling.LANCZOS)
-                card.alpha_composite(cutout, (max(-90, (790 - cutout.width) // 2),
-                                              L.card_h - cutout.height))
+                card.alpha_composite(cutout, (L.card_w - round(cutout.width * .90), -12))
             neon = text_layer(card.size, title, font, round(88 * title_scale / 100),
-                              (1124, 420), (*color, 255), 510, condensed=True)
-            secondary = text_layer(card.size, subtitle, font, round(92 * subtitle_scale / 100), (1124, 530),
-                                    (255, 255, 255, 255), 700, condensed=True)
+                              (560, 420), (*color, 255), 680, condensed=True)
+            secondary = text_layer(card.size, subtitle, font, round(92 * subtitle_scale / 100), (560, 530),
+                                    (255, 255, 255, 255), 780, condensed=True)
         else:
             card.alpha_composite(text_layer(card.size, heading, font, 260, (900, 260),
                                              (245, 249, 245, round(255 * heading_opacity)), 1250))

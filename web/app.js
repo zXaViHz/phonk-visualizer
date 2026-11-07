@@ -9,6 +9,9 @@ const state = {image:null,audio:[],base:null,layout:null,ready:false,uploads:0,a
 const player = $('audio-player');
 const canvas = $('preview-canvas');
 const ctx = canvas.getContext('2d');
+const introCanvas = document.createElement('canvas');
+introCanvas.width = canvas.width; introCanvas.height = canvas.height;
+const introCtx = introCanvas.getContext('2d');
 let audioContext, analyser, frequencies, timeSamples, magnitudes;
 let beatSpectrum = new AuraSpectrum();
 let technoFrequencyBytes = new Uint8Array(1024);
@@ -109,7 +112,7 @@ function syncSettings() {
   });
   $('heading-opacity-hint').textContent=ready?'Chữ nằm sẵn trong ảnh không chỉnh được độ mờ. Chọn “Giữ ảnh & thêm chữ” để thêm chữ AURA mới.':'Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.';
   $('text-size-hint').textContent=ready?'Chữ đã có sẵn trong thumbnail không thể đổi cỡ. Hãy chọn ảnh chưa có chữ và chế độ thêm chữ.':'100% là cỡ mặc định. Thay đổi áp dụng cho cả xem trước và MP4, không đổi độ phân giải hay FPS.';
-  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':settings.image_mode==='raw'?'Tự tách nhân vật sang trái, đặt chữ lớn phía sau. Lần đầu có thể cần tải model.':'Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.';
+  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':settings.image_mode==='raw'?'Tự tách nhân vật cận cảnh bên phải, đặt chữ ở bên trái. Lần đầu có thể cần tải model.':'Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.';
   state.frameError=false;state.dirty=true;saveProject();queuePreview();updateControls();
 }
 for(const id of Object.values(FIELD_IDS)) $(id).addEventListener($(id).type==='checkbox'||$(id).tagName==='SELECT'?'change':'input',syncSettings);
@@ -335,6 +338,15 @@ function drawTimeline(L,settings,elapsed,total) {
     ctx.textAlign='right';ctx.fillStyle=reference?'#d0d7d0':'#ffffff';ctx.fillText(formatTime(total,total>=3600),L.bar_x+L.bar_w-(reference?10:0),L.timer_y);
   }
 }
+function introPreviewBase(settings,elapsed) {
+  if(!settings.intro_animation||player.paused||elapsed>=1.5)return state.base;
+  const progress=Math.max(0,Math.min(1,elapsed/1.5)),zoom=1+.24*(1-progress)**2;
+  introCtx.setTransform(1,0,0,1,0,0);introCtx.fillStyle='#050608';introCtx.fillRect(0,0,canvas.width,canvas.height);
+  introCtx.save();introCtx.globalAlpha=Math.min(1,elapsed/.24);introCtx.translate(canvas.width*.72,canvas.height*.38);
+  introCtx.scale(zoom,zoom);introCtx.translate(-canvas.width*.72,-canvas.height*.38);
+  introCtx.drawImage(state.base,0,0,canvas.width,canvas.height);introCtx.restore();
+  return introCanvas;
+}
 function drawFrame() {
   if(state.modeTransitionWaiting&&state.modeTransitionFrom){ctx.drawImage(state.modeTransitionFrom,0,0,canvas.width,canvas.height);return;}
   if(!state.base){ctx.fillStyle='#090e0c';ctx.fillRect(0,0,1920,1080);return;}
@@ -343,14 +355,14 @@ function drawFrame() {
   if(settings.visualizer_mode==='techno') {
     if(analyser&&!player.paused){analyser.smoothingTimeConstant=.75;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
-    technoPreset.render(ctx,canvas,technoFrequencyBytes,state.base,{text:settings.techno_text,accent:settings.techno_color,
+    technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
       effect:settings.techno_effect,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
       sensitivity:settings.techno_sensitivity});
     drawTimeline(L,settings,elapsed,total);
     drawModeTransition();
     return;
   }
-  ctx.drawImage(state.base,0,0,1920,1080);
+  ctx.drawImage(introPreviewBase(settings,elapsed),0,0,1920,1080);
   if(analyser)analyser.smoothingTimeConstant=0;
   drawTimeline(L,settings,elapsed,total);
   let rms=0;

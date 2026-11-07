@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#101314">
   <title>Aura Studio — Tạo video nhạc của bạn</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=10">
+  <link rel="stylesheet" href="/static/style.css?v=11">
   <script src="/static/spectrum.js?v=2" defer></script>
   <script src="/static/techno_preset.js?v=5" defer></script>
-  <script src="/static/app.js?v=17" defer></script>
+  <script src="/static/app.js?v=18" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -48,14 +48,14 @@
           <div id="image-selected" class="image-selected" hidden><img id="image-thumb" alt="Ảnh thumbnail đã chọn"><div><strong id="image-name"></strong><small id="image-info"></small></div><button id="change-image" class="icon-button" aria-label="Đổi ảnh thumbnail"><svg><use href="#i-upload"/></svg></button></div>
           <div id="image-upload-progress" class="upload-progress" hidden><span></span></div>
           <label class="field-label" for="image-mode">Cách dùng ảnh</label>
-          <select id="image-mode"><option value="overlay">Giữ ảnh &amp; thêm chữ</option><option value="raw">Tự tách nhân vật, chữ phía sau</option><option value="ready">Thumbnail đã có chữ</option></select>
+          <select id="image-mode"><option value="overlay">Giữ ảnh &amp; thêm chữ</option><option value="raw">T&#xE1;ch nh&#xE2;n v&#x1EADt c&#x1EADn c&#x1EA3nh b&#xEA;n ph&#x1EA3i</option><option value="ready">Thumbnail đã có chữ</option></select>
           <p id="mode-hint" class="field-hint">Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.</p>
         </section>
         <section class="design-section">
           <div class="section-heading"><h2><span class="step-number">02</span>Chữ &amp; màu sắc</h2><span class="small-label">TÙY CHỈNH</span></div>
           <label class="field-label" for="visualizer-mode">Preset hiệu ứng</label>
           <select id="visualizer-mode"><option value="phonk">Phonk · hiệu ứng hiện tại</option><option value="techno">Techno · Nocturn Dark</option></select>
-          <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuyển động mở đầu nhẹ</b><small>Fade-in và zoom chậm trong 1,5 giây đầu</small></span></label>
+          <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuyển động mở đầu</b><small>Zoom c&#x1EAD;n c&#x1EA3nh nh&#xE2;n v&#x1EADt r&#x1ED3i l&#xF9;i ra trong 1,5 gi&#xE2;y &#x111;&#x1EA7;u</small></span></label>
           <div id="techno-controls" class="techno-controls" hidden>
             <label class="field-label" for="techno-effect">Kiểu hiệu ứng</label>
             <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option></select>

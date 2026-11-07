@@ -169,9 +169,10 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
         intro_frames = max(2, round(L.fps * 1.5))
         parts += ["[composite]split[introin][bodyin]",
                   f"[introin]trim=end_frame={intro_frames},setpts=PTS-STARTPTS,"
-                  f"zoompan=z='1.045-0.045*on/{intro_frames - 1}':"
-                  f"x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={L.width}x{L.height}:fps={L.fps},"
-                  "fade=t=in:st=0:d=0.18,format=yuv420p[intro]",
+                  f"zoompan=z='1+0.24*pow(1-on/{intro_frames - 1},2)':"
+                  f"x='iw*0.72-iw/zoom*0.72':y='ih*0.38-ih/zoom*0.38':"
+                  f"d=1:s={L.width}x{L.height}:fps={L.fps},"
+                  "fade=t=in:st=0:d=0.24,format=yuv420p[intro]",
                   f"[bodyin]trim=start_frame={intro_frames},setpts=PTS-STARTPTS[body]",
                   "[intro][body]concat=n=2:v=1:a=0[vout]"]
     else:
