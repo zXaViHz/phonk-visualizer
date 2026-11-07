@@ -36,7 +36,8 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
                  timeline_width: int = 100, timeline_offset: int = 0,
                  show_timeline_times: bool = True, show_timeline_bar: bool = True,
                  visualizer_mode: str = "phonk", techno_effect: str = "pulse",
-                 techno_shake: float = .65, intro_animation: bool = True) -> str:
+                 techno_shake: float = .65, intro_animation: bool = True,
+                 composition_side: str = "right") -> str:
     L = render_layout(style, fps, output_height, timeline_width, timeline_offset)
     techno = visualizer_mode == "techno"
     reference = style == "youtube"
@@ -167,10 +168,11 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
               f"[canvas][animated]overlay={strip_x}:{strip_y}:format=yuv420[composite]"]
     if intro_animation and total > 0:
         intro_frames = max(2, round(L.fps * 1.5))
+        focus_x = .28 if composition_side == "left" else .72
         parts += ["[composite]split[introin][bodyin]",
                   f"[introin]trim=end_frame={intro_frames},setpts=PTS-STARTPTS,"
                   f"zoompan=z='1+0.24*pow(1-on/{intro_frames - 1},2)':"
-                  f"x='iw*0.72-iw/zoom*0.72':y='ih*0.38-ih/zoom*0.38':"
+                  f"x='iw*{focus_x}-iw/zoom*{focus_x}':y='ih*0.38-ih/zoom*0.38':"
                   f"d=1:s={L.width}x{L.height}:fps={L.fps},"
                   "fade=t=in:st=0:d=0.24,format=yuv420p[intro]",
                   f"[bodyin]trim=start_frame={intro_frames},setpts=PTS-STARTPTS[body]",
@@ -216,7 +218,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  techno_color: tuple[int, int, int] = (57, 255, 20),
                  techno_bounce: float = 1.0, techno_sensitivity: float = 1.0,
                  techno_effect: str = "pulse", techno_shake: float = .65,
-                 intro_animation: bool = True) -> None:
+                 intro_animation: bool = True, composition_side: str = "right") -> None:
     if render_preset not in {"balanced", "fast", "draft"}:
         raise ValueError("Unknown render preset: " + render_preset)
     L = render_layout(style, 24 if render_preset == "draft" else 30,
@@ -231,7 +233,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     graph = build_filter(total, color, particles is not None, style, L.fps,
                          720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
                          timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
-                         visualizer_mode, techno_effect, techno_shake, intro_animation)
+                         visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side)
     wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
     hud_width = max(2, round(L.width * .60 / 2) * 2)
     hud_height = max(2, round(L.height * .40 / 2) * 2)

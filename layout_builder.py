@@ -63,7 +63,8 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  foreground_image: Path | None = None, heading_opacity: float = .50,
                  timeline_width: int = 100, timeline_offset: int = 0,
                  show_timeline_bar: bool = True, full_frame: bool = False,
-                 title_scale: int = 100, subtitle_scale: int = 100) -> Path:
+                 title_scale: int = 100, subtitle_scale: int = 100,
+                 composition_side: str = "right") -> Path:
     L = customize_timeline(style, timeline_width, timeline_offset)
     reference = style == "youtube"
     source = load_source(image)
@@ -114,12 +115,15 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
             # Keep typography in the left half and let the character dominate
             # the right, matching the close-up playlist reference.
             fade = Image.new("RGBA", card.size)
-            ramp = np.clip((.72 - np.arange(L.card_w) / L.card_w) / .48, 0, 1)
+            xpos = np.arange(L.card_w) / L.card_w
+            ramp = (np.clip((.72 - xpos) / .48, 0, 1) if composition_side == "right"
+                    else np.clip((xpos - .28) / .48, 0, 1))
             fade.putalpha(Image.fromarray(np.broadcast_to((ramp * 170).astype(np.uint8),
                                                            (L.card_h, L.card_w)).copy()))
             card.alpha_composite(fade)
             heading_layer = Image.new("RGBA", card.size)
-            heading_text = text_layer(card.size, heading, font, 360, (570, 218),
+            text_center = round(L.card_w * (.37 if composition_side == "right" else .63))
+            heading_text = text_layer(card.size, heading, font, 360, (text_center, 218),
                                       (255, 255, 255, round(255 * heading_opacity)), 1080,
                                       condensed=True)
             heading_layer.alpha_composite(heading_text)
@@ -133,10 +137,11 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                 factor = min(1100 / cutout.width, (L.card_h * 1.24) / cutout.height)
                 cutout = cutout.resize((round(cutout.width * factor), round(cutout.height * factor)),
                                       Image.Resampling.LANCZOS)
-                card.alpha_composite(cutout, (L.card_w - round(cutout.width * .90), -12))
+                subject_x = L.card_w - round(cutout.width * .90) if composition_side == "right" else -round(cutout.width * .10)
+                card.alpha_composite(cutout, (subject_x, -12))
             neon = text_layer(card.size, title, font, round(88 * title_scale / 100),
-                              (560, 420), (*color, 255), 680, condensed=True)
-            secondary = text_layer(card.size, subtitle, font, round(92 * subtitle_scale / 100), (560, 530),
+                              (text_center, 420), (*color, 255), 680, condensed=True)
+            secondary = text_layer(card.size, subtitle, font, round(92 * subtitle_scale / 100), (text_center, 530),
                                     (255, 255, 255, 255), 780, condensed=True)
         else:
             card.alpha_composite(text_layer(card.size, heading, font, 260, (900, 260),

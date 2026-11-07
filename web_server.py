@@ -50,6 +50,7 @@ class Settings(BaseModel):
     color: str = "#00FF00"
     style: Literal["youtube", "classic"] = "youtube"
     visualizer_mode: Literal["phonk", "techno"] = "phonk"
+    composition_side: Literal["left", "right"] = "right"
     intro_animation: bool = True
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
     techno_color: str = "#39FF14"
@@ -295,6 +296,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              timeline_width=settings.timeline_width, timeline_offset=settings.timeline_offset,
                              show_timeline_bar=settings.show_timeline_bar and not mode_techno,
                              title_scale=settings.title_scale, subtitle_scale=settings.subtitle_scale,
+                             composition_side=settings.composition_side,
                              full_frame=mode_techno)
         return {"id": key, "image_url": f"/api/previews/{key}",
                 "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset))}

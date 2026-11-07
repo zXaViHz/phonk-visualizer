@@ -1,8 +1,8 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'DOMINANCE',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,color:'#00FF00',style:'youtube',visualizer_mode:'phonk',intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.50,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
-const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
+const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'DOMINANCE',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,color:'#00FF00',style:'youtube',visualizer_mode:'phonk',composition_side:'right',intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.50,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
+const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
 const STORAGE_KEY = 'aura-studio-project-v1';
 const TERMINAL = new Set(['completed','failed','cancelled','interrupted']);
 const state = {image:null,audio:[],base:null,layout:null,ready:false,uploads:0,activeJob:null,currentAudioId:null,previewKey:null,dirty:true,pendingSeek:0,modeTransitionFrom:null,modeTransitionWaiting:false,modeTransitionStart:0,frameError:false};
@@ -112,7 +112,8 @@ function syncSettings() {
   });
   $('heading-opacity-hint').textContent=ready?'Chữ nằm sẵn trong ảnh không chỉnh được độ mờ. Chọn “Giữ ảnh & thêm chữ” để thêm chữ AURA mới.':'Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.';
   $('text-size-hint').textContent=ready?'Chữ đã có sẵn trong thumbnail không thể đổi cỡ. Hãy chọn ảnh chưa có chữ và chế độ thêm chữ.':'100% là cỡ mặc định. Thay đổi áp dụng cho cả xem trước và MP4, không đổi độ phân giải hay FPS.';
-  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':settings.image_mode==='raw'?'Tự tách nhân vật cận cảnh bên phải, đặt chữ ở bên trái. Lần đầu có thể cần tải model.':'Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.';
+  const subjectSide=settings.composition_side==='left'?'trái':'phải',textSide=settings.composition_side==='left'?'phải':'trái';
+  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':settings.image_mode==='raw'?`Tách nhân vật cận cảnh bên ${subjectSide}, đặt chữ bên ${textSide}. Lần đầu có thể cần tải model.`:`Giữ ảnh gốc; đặt chữ bên ${textSide} theo bố cục mẫu.`;
   state.frameError=false;state.dirty=true;saveProject();queuePreview();updateControls();
 }
 for(const id of Object.values(FIELD_IDS)) $(id).addEventListener($(id).type==='checkbox'||$(id).tagName==='SELECT'?'change':'input',syncSettings);
@@ -340,10 +341,10 @@ function drawTimeline(L,settings,elapsed,total) {
 }
 function introPreviewBase(settings,elapsed) {
   if(!settings.intro_animation||player.paused||elapsed>=1.5)return state.base;
-  const progress=Math.max(0,Math.min(1,elapsed/1.5)),zoom=1+.24*(1-progress)**2;
+  const progress=Math.max(0,Math.min(1,elapsed/1.5)),zoom=1+.24*(1-progress)**2,focusX=canvas.width*(settings.composition_side==='left'?.28:.72),focusY=canvas.height*.38;
   introCtx.setTransform(1,0,0,1,0,0);introCtx.fillStyle='#050608';introCtx.fillRect(0,0,canvas.width,canvas.height);
-  introCtx.save();introCtx.globalAlpha=Math.min(1,elapsed/.24);introCtx.translate(canvas.width*.72,canvas.height*.38);
-  introCtx.scale(zoom,zoom);introCtx.translate(-canvas.width*.72,-canvas.height*.38);
+  introCtx.save();introCtx.globalAlpha=Math.min(1,elapsed/.24);introCtx.translate(focusX,focusY);
+  introCtx.scale(zoom,zoom);introCtx.translate(-focusX,-focusY);
   introCtx.drawImage(state.base,0,0,canvas.width,canvas.height);introCtx.restore();
   return introCanvas;
 }
