@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Cinzel:wght@700;800&family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/thumbnail.css?v=1">
-  <script src="/static/thumbnail.js?v=1" defer></script>
+  <link rel="stylesheet" href="/static/thumbnail.css?v=2">
+  <script src="/static/thumbnail.js?v=2" defer></script>
 </head>
 <body>
   <header class="thumb-topbar">
@@ -51,6 +51,22 @@
           <label class="text-label" for="upper-title">Tiêu đề nhỏ phía trên <em>tùy chọn</em></label><input id="upper-title" class="text-input" type="text" maxlength="32" placeholder="Ví dụ: DARK PSYCHO" autocomplete="off">
           <label class="text-label" for="subtitle">Dòng phụ</label><input id="subtitle" class="text-input" type="text" maxlength="60" value="1 HOUR OF AURA SONGS 2026" autocomplete="off">
           <label class="text-label" for="channel-brand">Tên kênh</label><input id="channel-brand" class="text-input" type="text" maxlength="24" value="majelpi" autocomplete="off">
+          <details class="text-adjustments" open>
+            <summary>Cỡ chữ &amp; vị trí dọc <span>−</span></summary>
+            <div class="adjustment-block"><b>Tiêu đề chính</b>
+              <div class="range-row"><label for="main-size">Cỡ chữ</label><output id="main-size-value">155 px</output></div><input id="main-size" class="range" type="range" min="90" max="210" step="1" value="155">
+              <div class="range-row"><label for="main-y">Vị trí dọc</label><output id="main-y-value">865 px</output></div><input id="main-y" class="range" type="range" min="760" max="940" step="1" value="865">
+            </div>
+            <div class="adjustment-block"><b>Tiêu đề nhỏ</b>
+              <div class="range-row"><label for="upper-size">Cỡ chữ</label><output id="upper-size-value">54 px</output></div><input id="upper-size" class="range" type="range" min="30" max="90" step="1" value="54">
+              <div class="range-row"><label for="upper-y">Vị trí dọc</label><output id="upper-y-value">765 px</output></div><input id="upper-y" class="range" type="range" min="700" max="835" step="1" value="765">
+            </div>
+            <div class="adjustment-block"><b>Dòng phụ</b>
+              <div class="range-row"><label for="subtitle-size">Cỡ chữ</label><output id="subtitle-size-value">30 px</output></div><input id="subtitle-size" class="range" type="range" min="18" max="48" step="1" value="30">
+              <div class="range-row"><label for="subtitle-y">Vị trí dọc</label><output id="subtitle-y-value">955 px</output></div><input id="subtitle-y" class="range" type="range" min="900" max="1030" step="1" value="955">
+            </div>
+            <p class="adjustment-hint">Vị trí tính từ mép trên canvas 1920 × 1080. Chữ dài sẽ tự thu nhỏ vừa khung.</p>
+          </details>
         </section>
 
         <section class="control-section">
