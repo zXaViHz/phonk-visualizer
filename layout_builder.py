@@ -64,6 +64,7 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  timeline_width: int = 100, timeline_offset: int = 0,
                  show_timeline_bar: bool = True, full_frame: bool = False,
                  title_scale: int = 100, subtitle_scale: int = 100,
+                 title_position_x: int = 25, title_position_y: int = 0,
                  composition_side: str = "right", char_zoom: float = 1.35,
                  brand: str = "Empire Phonk") -> Path:
     L = customize_timeline(style, timeline_width, timeline_offset, composition_side)
@@ -141,6 +142,7 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
             card.alpha_composite(fade)
             heading_layer = Image.new("RGBA", card.size)
             text_center = round(L.card_w * (.25 if composition_side == "right" else .75))
+            text_center += round(L.card_w * title_position_x / 100) * (1 if composition_side == "right" else -1)
             heading_center = round(L.card_w * (.25 if composition_side == "right" else .75))
             heading_text = text_layer(card.size, heading or "AURA", font, 210, (heading_center, 195),
                                       (255, 255, 255, round(255 * heading_opacity)), 1080,
@@ -159,10 +161,10 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                 subject_x = L.card_w - round(cutout.width * .90) if composition_side == "right" else -round(cutout.width * .10)
                 card.alpha_composite(cutout, (subject_x, -12))
             brand_layer = text_layer(card.size, brand or "Empire Phonk", font, round(48 * title_scale / 100),
-                                     (text_center, 350), (*color, 255), 560)
+                                     (text_center, 350 + title_position_y), (*color, 255), 700)
             neon = Image.new("RGBA", card.size)
-            secondary = text_layer(card.size, subtitle or "AURA BOOSTER", font, round(68 * subtitle_scale / 100), (text_center, 465),
-                                    (255, 255, 255, 255), 620, condensed=True)
+            secondary = text_layer(card.size, subtitle or "AURA BOOSTER", font, round(68 * subtitle_scale / 100), (text_center, 465 + title_position_y),
+                                    (255, 255, 255, 255), 760, condensed=True)
             card.alpha_composite(brand_layer)
         else:
             card.alpha_composite(text_layer(card.size, heading, font, 260, (900, 260),

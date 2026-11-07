@@ -20,7 +20,8 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
                           total_seconds: float, enabled: bool = True,
                           heading_opacity: float = .22, title_scale: int = 100,
                           subtitle_scale: int = 100, show_bar: bool = True,
-                          show_times: bool = True) -> Path | None:
+                          show_times: bool = True, title_position_x: int = 25,
+                          title_position_y: int = 0) -> Path | None:
     """Write 60 opaque RGBA card frames; only this card region is animated."""
     if not enabled or not clean_card.is_file():
         return None
@@ -30,6 +31,7 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
     clean = Image.open(clean_card).convert("RGBA")
     w, h = clean.size
     cx = round(w * (.25 if side == "right" else .75))
+    cx += round(w * title_position_x / 100) * (1 if side == "right" else -1)
     text_left = side == "right"
     font = lambda size: ImageFont.truetype(str(font_path), size)
     aura_clip = Image.new("L", (w, h), 0)
@@ -76,8 +78,8 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
         stack = Image.new("RGBA", (w, h))
         d = ImageDraw.Draw(stack)
         if stack_alpha:
-            d.text((cx, 350 + offset), brand, font=font(round(48 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
-            d.text((cx, 465 + offset), subtitle, font=font(round(68 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
+            d.text((cx, 350 + title_position_y + offset), brand, font=font(round(48 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
+            d.text((cx, 465 + title_position_y + offset), subtitle, font=font(round(68 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
         frame.alpha_composite(stack)
 
         time_p = ease_out((t - .45) / .95)

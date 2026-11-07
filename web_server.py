@@ -47,6 +47,8 @@ class Settings(BaseModel):
     subtitle: str = Field(default="AURA BOOSTER", max_length=80)
     title_scale: int = Field(default=100, ge=50, le=150)
     subtitle_scale: int = Field(default=100, ge=50, le=150)
+    title_position_x: int = Field(default=25, ge=-30, le=30)
+    title_position_y: int = Field(default=0, ge=-150, le=150)
     color: str = "#0066FF"
     style: Literal["youtube", "classic"] = "youtube"
     visualizer_mode: Literal["phonk", "techno"] = "phonk"
@@ -297,6 +299,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              timeline_width=settings.timeline_width, timeline_offset=settings.timeline_offset,
                              show_timeline_bar=settings.show_timeline_bar and not mode_techno,
                              title_scale=settings.title_scale, subtitle_scale=settings.subtitle_scale,
+                             title_position_x=settings.title_position_x, title_position_y=settings.title_position_y,
                              composition_side=settings.composition_side,
                              char_zoom=settings.char_zoom, brand=settings.title,
                              full_frame=mode_techno)
