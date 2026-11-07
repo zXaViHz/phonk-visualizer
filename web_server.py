@@ -61,7 +61,7 @@ class Settings(BaseModel):
     techno_bounce: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
     techno_sensitivity: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
     techno_shake: float = Field(default=.65, ge=0, le=1.5, allow_inf_nan=False)
-    image_mode: Literal["overlay", "raw", "ready"] = "overlay"
+    image_mode: Literal["overlay", "raw", "ready", "clear"] = "overlay"
     shuffle: bool = False
     seed: int = Field(default=42, ge=0, le=2**32 - 1)
     gpu: bool = False
@@ -273,7 +273,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 17, **payload.model_dump()},
+        key = hashlib.sha256(json.dumps({"version": 18, **payload.model_dump()},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:
@@ -302,7 +302,8 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              title_position_x=settings.title_position_x, title_position_y=settings.title_position_y,
                              composition_side=settings.composition_side,
                              char_zoom=settings.char_zoom, brand=settings.title,
-                             full_frame=mode_techno, ready_image=settings.image_mode == "ready" and not mode_techno)
+                             full_frame=mode_techno, ready_image=settings.image_mode == "ready" and not mode_techno,
+                             clear_image=settings.image_mode == "clear" and not mode_techno)
         return {"id": key, "image_url": f"/api/previews/{key}",
                 "intro_url": f"/api/previews/{key}/intro-card",
                 "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset,

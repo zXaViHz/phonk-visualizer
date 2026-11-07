@@ -66,7 +66,8 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  title_scale: int = 100, subtitle_scale: int = 100,
                  title_position_x: int = 0, title_position_y: int = 0,
                  composition_side: str = "right", char_zoom: float = 1.35,
-                 brand: str = "Empire Phonk", ready_image: bool = False) -> Path:
+                 brand: str = "Empire Phonk", ready_image: bool = False,
+                 clear_image: bool = False) -> Path:
     L = customize_timeline(style, timeline_width, timeline_offset, composition_side)
     reference = style == "youtube"
     source = load_source(image)
@@ -112,7 +113,10 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
     card = fit(opaque, (L.card_w, L.card_h))
     if reference:
         # Keep the source and outer backdrop still; zoom only the card crop.
-        if composition_side == "center":
+        if clear_image:
+            # Keep the thumbnail sharp and fully visible inside the artwork card.
+            card = fit(opaque, (L.card_w, L.card_h))
+        elif composition_side == "center":
             # Keep the complete thumbnail visible and centered; text remains
             # in the right column for this third layout option.
             card = fit(opaque, (L.card_w, L.card_h))
@@ -125,14 +129,15 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
             left = max(0, min(zw - L.card_w, round(anchor_x * zw - L.card_w / 2)))
             top = max(0, min(zh - L.card_h, round(.22 * zh - L.card_h / 2)))
             card = enlarged.crop((left, top, left + L.card_w, top + L.card_h))
-        blurred = ImageEnhance.Brightness(card.filter(ImageFilter.GaussianBlur(40))).enhance(.62)
-        xx = np.arange(L.card_w, dtype=np.float32) / L.card_w
-        amount = (np.clip((.62 - xx) / .32, 0, 1) if composition_side == "right"
-                  else np.clip((xx - .38) / .32, 0, 1))
-        panel = np.broadcast_to((amount * 255).astype(np.uint8), (L.card_h, L.card_w)).copy()
-        card.paste(blurred, (0, 0), Image.fromarray(panel))
-        card.save(work / "intro_card_clean.png")
-    if raw or overlay_text or reference:
+        if not clear_image:
+            blurred = ImageEnhance.Brightness(card.filter(ImageFilter.GaussianBlur(40))).enhance(.62)
+            xx = np.arange(L.card_w, dtype=np.float32) / L.card_w
+            amount = (np.clip((.62 - xx) / .32, 0, 1) if composition_side == "right"
+                      else np.clip((xx - .38) / .32, 0, 1))
+            panel = np.broadcast_to((amount * 255).astype(np.uint8), (L.card_h, L.card_w)).copy()
+            card.paste(blurred, (0, 0), Image.fromarray(panel))
+            card.save(work / "intro_card_clean.png")
+    if raw or overlay_text or (reference and not clear_image):
         subject = None
         if raw:
             if foreground_image:
