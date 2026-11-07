@@ -80,6 +80,7 @@ function uploadFile(file,onProgress) {
 
 function syncSettings() {
   const settings=currentSettings();
+  const ready=settings.image_mode==='ready';
   $('color-value').textContent=settings.color;
   $('wave-strength-value').textContent=settings.wave_strength.toFixed(2)+'×';
   $('heading-opacity-value').textContent=Math.round(settings.heading_opacity*100)+'%';
@@ -88,7 +89,7 @@ function syncSettings() {
   $('title-position-x-value').textContent=(settings.title_position_x>0?'+':'')+settings.title_position_x+'%';
   $('title-position-y-value').textContent=(settings.title_position_y>0?'+':'')+settings.title_position_y+' px';
   $('char-zoom-value').textContent=settings.char_zoom.toFixed(2)+'×';
-  $('char-zoom').disabled=settings.composition_side==='center';
+  $('char-zoom').disabled=ready||settings.composition_side==='center';
   $('timeline-width-value').textContent=settings.timeline_width+'%';
   $('timeline-offset-value').textContent=(settings.timeline_offset>0?'+':'')+settings.timeline_offset+' px';
   $('techno-color-value').textContent=settings.techno_color;
@@ -105,8 +106,7 @@ function syncSettings() {
   $('encoder-hint').textContent=settings.encoder==='auto'?'Ưu tiên AMD Radeon RX 580; nếu GPU không mở được hoặc lỗi khi dựng, Aura tự chuyển CPU. Vẫn giữ Full HD / 30 fps.':settings.encoder==='amd'?'Thử AMD Radeon; nếu encoder gặp lỗi, Aura tự chuyển CPU và giữ Full HD / 30 fps.':settings.encoder==='nvidia'?'Thử NVIDIA; nếu CUDA/NVENC lỗi, Aura tự thử AMD rồi chuyển CPU, vẫn giữ Full HD / 30 fps.':'CPU ổn định và tương thích; độ phân giải và FPS vẫn giữ theo preset.';
   $('heading-opacity').setAttribute('aria-valuetext',Math.round(settings.heading_opacity*100)+'% độ rõ chữ AURA');
   document.querySelectorAll('.swatch').forEach(node=>node.classList.toggle('selected',node.dataset.color===settings.color));
-  const ready=settings.image_mode==='ready';
-  for(const id of ['heading','title','subtitle','title-scale','subtitle-scale','title-position-x','title-position-y','heading-opacity']) $(id).disabled=ready;
+  for(const id of ['heading','title','subtitle','title-scale','subtitle-scale','title-position-x','title-position-y','heading-opacity','composition-side']) $(id).disabled=ready;
   document.querySelectorAll('[data-heading-opacity]').forEach(node=>{
     const selected=Math.abs(Number(node.dataset.headingOpacity)-settings.heading_opacity)<.001;
     node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));node.disabled=ready;
@@ -114,7 +114,7 @@ function syncSettings() {
   $('heading-opacity-hint').textContent=ready?'Chữ nằm sẵn trong ảnh không chỉnh được độ mờ. Chọn “Giữ ảnh & thêm chữ” để thêm chữ AURA mới.':'Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.';
   $('text-size-hint').textContent=ready?'Chữ đã có sẵn trong thumbnail không thể đổi cỡ. Hãy chọn ảnh chưa có chữ và chế độ thêm chữ.':'100% là cỡ mặc định. Thay đổi áp dụng cho cả xem trước và MP4, không đổi độ phân giải hay FPS.';
   const centered=settings.composition_side==='center',subjectSide=settings.composition_side==='left'?'trái':'phải',textSide=settings.composition_side==='right'?'trái':'phải';
-  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':centered?'Giữ toàn bộ thumbnail, đặt nhân vật ở giữa và chữ bên phải. Zoom cận cảnh tắt ở bố cục này.':settings.image_mode==='raw'?`Tách nhân vật cận cảnh bên ${subjectSide}, đặt chữ bên ${textSide}. Lần đầu có thể cần tải model.`:`Giữ ảnh gốc; đặt chữ bên ${textSide} theo bố cục mẫu.`;
+  $('mode-hint').textContent=ready?'Dùng nguyên thumbnail full khung, không phủ thêm AURA hay tiêu đề. Sóng và thanh thời lượng vẫn hoạt động.':centered?'Giữ toàn bộ thumbnail, đặt nhân vật ở giữa và chữ bên phải. Zoom cận cảnh tắt ở bố cục này.':settings.image_mode==='raw'?`Tách nhân vật cận cảnh bên ${subjectSide}, đặt chữ bên ${textSide}. Lần đầu có thể cần tải model.`:`Giữ ảnh gốc; đặt chữ bên ${textSide} theo bố cục mẫu.`;
   state.frameError=false;state.dirty=true;saveProject();queuePreview();updateControls();
 }
 for(const id of Object.values(FIELD_IDS)) $(id).addEventListener($(id).type==='checkbox'||$(id).tagName==='SELECT'?'change':'input',syncSettings);
@@ -347,7 +347,7 @@ function introPreviewBase(settings,elapsed) {
 }
 function drawIntroCard(settings,elapsed,total) {
   const card=state.cleanCard,L=state.layout;
-  if(!settings.intro_animation||!card||!L||elapsed>=2||settings.visualizer_mode==='techno')return;
+  if(!settings.intro_animation||settings.image_mode==='ready'||!card||!L||elapsed>=2||settings.visualizer_mode==='techno')return;
   const right=settings.composition_side==='right',cx=L.card_x+(right?.25:.75)*L.card_w+L.card_w*settings.title_position_x/100*(right?1:-1),cy=L.card_y+L.card_h/2+settings.title_position_y;
   const ease=p=>{p=Math.max(0,Math.min(1,p));return 1-(1-p)**3;},t=elapsed;
   ctx.save();ctx.beginPath();ctx.rect(L.card_x,L.card_y,L.card_w,L.card_h);ctx.clip();

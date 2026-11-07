@@ -60,7 +60,8 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
                             composition_side=settings.get("composition_side", "right"),
                             char_zoom=settings.get("char_zoom", 1.35),
                             brand=settings.get("title", "Empire Phonk"),
-                            full_frame=mode_techno)
+                            full_frame=mode_techno,
+                            ready_image=settings.get("image_mode") == "ready" and not mode_techno)
         tracks = []
         for upload_id in request["audio_ids"]:
             metadata = store.upload(upload_id, "audio")
@@ -87,7 +88,7 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             show_timeline_times=settings.get("show_timeline_times", True),
             show_timeline_bar=settings.get("show_timeline_bar", True),
             visualizer_mode=settings.get("visualizer_mode", "phonk"),
-            intro_animation=settings.get("intro_animation", True),
+            intro_animation=settings.get("intro_animation", True) and settings.get("image_mode") != "ready",
             composition_side=settings.get("composition_side", "right"),
             brand=settings.get("title", "Empire Phonk"),
             subtitle=settings.get("subtitle", "AURA BOOSTER"),

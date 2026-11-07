@@ -66,7 +66,7 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  title_scale: int = 100, subtitle_scale: int = 100,
                  title_position_x: int = 0, title_position_y: int = 0,
                  composition_side: str = "right", char_zoom: float = 1.35,
-                 brand: str = "Empire Phonk") -> Path:
+                 brand: str = "Empire Phonk", ready_image: bool = False) -> Path:
     L = customize_timeline(style, timeline_width, timeline_offset, composition_side)
     reference = style == "youtube"
     source = load_source(image)
@@ -74,8 +74,21 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
     opaque = Image.new("RGBA", source.size, (0, 0, 0, 255))
     opaque.alpha_composite(source)
     path = work / "temp_base_layout.png"
-    if full_frame:
-        fit(opaque, (L.width, L.height)).save(path)
+    if full_frame or ready_image:
+        if ready_image:
+            # Preserve an already-designed thumbnail intact: no zoom crop,
+            # split panel, AURA lettering, or generated titles.
+            fitted = ImageOps.contain(opaque, (L.width, L.height), method=Image.Resampling.LANCZOS)
+            frame = Image.new("RGBA", (L.width, L.height), (0, 0, 0, 255))
+            frame.alpha_composite(fitted, ((L.width - fitted.width) // 2,
+                                           (L.height - fitted.height) // 2))
+            if show_timeline_bar:
+                ImageDraw.Draw(frame).rounded_rectangle(
+                    (L.bar_x, L.bar_y, L.bar_x + L.bar_w - 1, L.bar_y + L.bar_h - 1),
+                    radius=L.bar_h // 2, fill=(160, 175, 160, 220))
+            frame.save(path)
+        else:
+            fit(opaque, (L.width, L.height)).save(path)
         _write_playback_assets(work, color, reference, L)
         return path
     backdrop = opaque
