@@ -73,9 +73,9 @@
           <div id="phonk-controls">
           <div class="two-fields"><div><label class="field-label" for="heading">Chữ lớn phía sau</label><input id="heading" type="text" value="AURA" maxlength="32" autocomplete="off"></div><div><label class="field-label" for="theme-color">Màu chủ đạo</label><label class="color-field"><input id="theme-color" type="color" value="#0066ff" aria-label="Chọn màu neon"><span id="color-value">#0066FF</span></label></div></div>
           <div class="heading-opacity-control">
-            <label class="field-label range-label" for="heading-opacity">Độ rõ chữ AURA <output id="heading-opacity-value">50%</output></label>
-            <input class="settings-range" id="heading-opacity" type="range" min="0.1" max="1" step="0.01" value="0.50" aria-describedby="heading-opacity-hint">
-            <div class="opacity-presets" role="group" aria-label="Chọn nhanh độ rõ chữ AURA"><button type="button" data-heading-opacity="0.30" aria-pressed="false">Mờ 30%</button><button type="button" data-heading-opacity="0.50" class="selected" aria-pressed="true">Vừa 50%</button><button type="button" data-heading-opacity="0.80" aria-pressed="false">Rõ 80%</button></div>
+            <label class="field-label range-label" for="heading-opacity">Độ rõ chữ AURA <output id="heading-opacity-value">30%</output></label>
+            <input class="settings-range" id="heading-opacity" type="range" min="0.1" max="1" step="0.01" value="0.30" aria-describedby="heading-opacity-hint">
+            <div class="opacity-presets" role="group" aria-label="Chọn nhanh độ rõ chữ AURA"><button type="button" data-heading-opacity="0.30" class="selected" aria-pressed="true">Mờ 30%</button><button type="button" data-heading-opacity="0.50" aria-pressed="false">Vừa 50%</button><button type="button" data-heading-opacity="0.80" aria-pressed="false">Rõ 80%</button></div>
             <p id="heading-opacity-hint" class="field-hint">Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.</p>
           </div>
           <label class="field-label" for="title">T&#xEA;n k&#xEA;nh / th&#x1B0;&#x1A1;ng hi&#x1EC7;u</label><input id="title" type="text" value="Empire Phonk" maxlength="80" autocomplete="off">
@@ -85,8 +85,8 @@
             <input class="settings-range" id="title-scale" type="range" min="50" max="150" step="5" value="100" aria-describedby="text-size-hint">
             <label class="field-label range-label" for="subtitle-scale">Cỡ dòng phụ <output id="subtitle-scale-value">100%</output></label>
             <input class="settings-range" id="subtitle-scale" type="range" min="50" max="150" step="5" value="100" aria-describedby="text-size-hint">
-            <label class="field-label range-label" for="title-position-x">Vị trí chữ trái / phải <output id="title-position-x-value">+25%</output></label>
-            <input class="settings-range" id="title-position-x" type="range" min="-30" max="30" step="1" value="25">
+            <label class="field-label range-label" for="title-position-x">Dịch chữ khỏi vị trí mẫu <output id="title-position-x-value">0%</output></label>
+            <input class="settings-range" id="title-position-x" type="range" min="-30" max="30" step="1" value="0">
             <label class="field-label range-label" for="title-position-y">Vị trí chữ lên / xuống <output id="title-position-y-value">0 px</output></label>
             <input class="settings-range" id="title-position-y" type="range" min="-150" max="150" step="5" value="0">
             <p id="text-size-hint" class="field-hint">100% là cỡ mặc định. Chỉnh cỡ chữ không đổi độ phân giải, FPS hay số khung hình khi xuất.</p>

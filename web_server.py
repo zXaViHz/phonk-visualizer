@@ -47,7 +47,7 @@ class Settings(BaseModel):
     subtitle: str = Field(default="AURA BOOSTER", max_length=80)
     title_scale: int = Field(default=100, ge=50, le=150)
     subtitle_scale: int = Field(default=100, ge=50, le=150)
-    title_position_x: int = Field(default=25, ge=-30, le=30)
+    title_position_x: int = Field(default=0, ge=-30, le=30)
     title_position_y: int = Field(default=0, ge=-150, le=150)
     color: str = "#0066FF"
     style: Literal["youtube", "classic"] = "youtube"
@@ -68,7 +68,7 @@ class Settings(BaseModel):
     encoder: Literal["auto", "cpu", "amd", "nvidia"] = "auto"
     render_preset: Literal["balanced", "fast", "draft"] = "fast"
     wave_strength: float = Field(default=1.25, ge=.5, le=2.5, allow_inf_nan=False)
-    heading_opacity: float = Field(default=.50, ge=.1, le=1, allow_inf_nan=False)
+    heading_opacity: float = Field(default=.30, ge=.1, le=1, allow_inf_nan=False)
     timeline_width: int = Field(default=100, ge=40, le=100)
     timeline_offset: int = Field(default=0, ge=-100, le=100)
     show_timeline_times: bool = True
@@ -273,7 +273,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 13, **payload.model_dump()},
+        key = hashlib.sha256(json.dumps({"version": 14, **payload.model_dump()},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-from config import timestamp
+from config import customize_timeline, timestamp
 
 
 def ease_out(value: float) -> float:
@@ -20,8 +20,9 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
                           total_seconds: float, enabled: bool = True,
                           heading_opacity: float = .22, title_scale: int = 100,
                           subtitle_scale: int = 100, show_bar: bool = True,
-                          show_times: bool = True, title_position_x: int = 25,
-                          title_position_y: int = 0) -> Path | None:
+                          show_times: bool = True, title_position_x: int = 0,
+                          title_position_y: int = 0, timeline_width: int = 100,
+                          timeline_offset: int = 0) -> Path | None:
     """Write 60 opaque RGBA card frames; only this card region is animated."""
     if not enabled or not clean_card.is_file():
         return None
@@ -33,6 +34,9 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
     cx = round(w * (.25 if side == "right" else .75))
     cx += round(w * title_position_x / 100) * (1 if side == "right" else -1)
     text_left = side == "right"
+    layout = customize_timeline("youtube", timeline_width, timeline_offset, side)
+    timeline_x = layout.bar_x - layout.card_x
+    timeline_y = layout.bar_y - layout.card_y
     font = lambda size: ImageFont.truetype(str(font_path), size)
     aura_clip = Image.new("L", (w, h), 0)
     mid = w // 2
@@ -57,7 +61,7 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
         # Oversized translucent AURA glides into the text half, clipped by card.
         aura_p = ease_out((t - .1) / 1.9)
         aura_alpha = round(255 * heading_opacity * min(1, max(0, t / 1.2)))
-        aura_font = font(210)
+        aura_font = font(300)
         aura_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
         box = aura_draw.textbbox((0, 0), heading or "AURA", font=aura_font)
         glyph = Image.new("RGBA", (box[2] - box[0] + 4, box[3] - box[1] + 4), (0, 0, 0, 0))
@@ -78,8 +82,8 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
         stack = Image.new("RGBA", (w, h))
         d = ImageDraw.Draw(stack)
         if stack_alpha:
-            d.text((cx, 350 + title_position_y + offset), brand, font=font(round(48 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
-            d.text((cx, 465 + title_position_y + offset), subtitle, font=font(round(68 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
+            d.text((cx, 350 + title_position_y + offset), brand, font=font(round(70 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
+            d.text((cx, 465 + title_position_y + offset), subtitle, font=font(round(94 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
         frame.alpha_composite(stack)
 
         time_p = ease_out((t - .45) / .95)
@@ -87,17 +91,16 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
             timeline = Image.new("RGBA", (w, h))
             td = ImageDraw.Draw(timeline)
             a = round(225 * time_p)
-            x0 = 100 if side == "right" else w - 620
-            x1, y = x0 + 520, 650
+            x0, x1, y = timeline_x, timeline_x + layout.bar_w, timeline_y
             if show_times:
                 td.text((x0, y - 32), "00:00", font=font(20), fill=(255, 255, 255, a), anchor="ls")
                 td.text((x1, y - 32), total_label, font=font(20), fill=(255, 255, 255, a), anchor="rs")
-            td.rounded_rectangle((x0, y, x1, y + 8), radius=4, fill=(190, 205, 200, a))
+            td.rounded_rectangle((x0, y, x1, y + layout.bar_h), radius=layout.bar_h // 2, fill=(190, 205, 200, a))
             ratio = min(1, t / total_seconds) if total_seconds > 0 else 0
-            td.rounded_rectangle((x0, y, x0 + max(1, round(520 * ratio)), y + 8), radius=4,
+            td.rounded_rectangle((x0, y, x0 + max(1, round(layout.bar_w * ratio)), y + layout.bar_h), radius=layout.bar_h // 2,
                                  fill=(*color, a))
-            dot_x = x0 + round(520 * ratio)
-            td.ellipse((dot_x - 7, y - 3, dot_x + 7, y + 11), fill=(*color, a))
+            dot_x = x0 + round(layout.bar_w * ratio)
+            td.ellipse((dot_x - 7, y - 3, dot_x + 7, y + layout.bar_h + 3), fill=(*color, a))
             frame.alpha_composite(timeline)
         frame.save(frames / f"frame_{idx:03d}.png", compress_level=1)
     return frames

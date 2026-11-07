@@ -38,7 +38,7 @@ class Layout:
 LAYOUT = Layout()
 YOUTUBE_LAYOUT = Layout(
     card_x=240, card_y=135, card_w=1440, card_h=810,
-    bar_x=340, bar_y=785, bar_w=520, bar_h=8,
+    bar_x=340, bar_y=785, bar_w=660, bar_h=8,
     wave_x=240, wave_y=825, wave_w=1440, wave_h=120,
     timer_y=755, timer_size=20,
 )
