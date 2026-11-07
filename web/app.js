@@ -88,6 +88,7 @@ function syncSettings() {
   $('title-position-x-value').textContent=(settings.title_position_x>0?'+':'')+settings.title_position_x+'%';
   $('title-position-y-value').textContent=(settings.title_position_y>0?'+':'')+settings.title_position_y+' px';
   $('char-zoom-value').textContent=settings.char_zoom.toFixed(2)+'×';
+  $('char-zoom').disabled=settings.composition_side==='center';
   $('timeline-width-value').textContent=settings.timeline_width+'%';
   $('timeline-offset-value').textContent=(settings.timeline_offset>0?'+':'')+settings.timeline_offset+' px';
   $('techno-color-value').textContent=settings.techno_color;
@@ -112,8 +113,8 @@ function syncSettings() {
   });
   $('heading-opacity-hint').textContent=ready?'Chữ nằm sẵn trong ảnh không chỉnh được độ mờ. Chọn “Giữ ảnh & thêm chữ” để thêm chữ AURA mới.':'Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.';
   $('text-size-hint').textContent=ready?'Chữ đã có sẵn trong thumbnail không thể đổi cỡ. Hãy chọn ảnh chưa có chữ và chế độ thêm chữ.':'100% là cỡ mặc định. Thay đổi áp dụng cho cả xem trước và MP4, không đổi độ phân giải hay FPS.';
-  const subjectSide=settings.composition_side==='left'?'trái':'phải',textSide=settings.composition_side==='left'?'phải':'trái';
-  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':settings.image_mode==='raw'?`Tách nhân vật cận cảnh bên ${subjectSide}, đặt chữ bên ${textSide}. Lần đầu có thể cần tải model.`:`Giữ ảnh gốc; đặt chữ bên ${textSide} theo bố cục mẫu.`;
+  const centered=settings.composition_side==='center',subjectSide=settings.composition_side==='left'?'trái':'phải',textSide=settings.composition_side==='right'?'trái':'phải';
+  $('mode-hint').textContent=ready?'Giữ nguyên chữ đã có trong ảnh. Để sửa tiêu đề, dùng ảnh chưa có chữ và chọn chế độ thêm chữ.':centered?'Giữ toàn bộ thumbnail, đặt nhân vật ở giữa và chữ bên phải. Zoom cận cảnh tắt ở bố cục này.':settings.image_mode==='raw'?`Tách nhân vật cận cảnh bên ${subjectSide}, đặt chữ bên ${textSide}. Lần đầu có thể cần tải model.`:`Giữ ảnh gốc; đặt chữ bên ${textSide} theo bố cục mẫu.`;
   state.frameError=false;state.dirty=true;saveProject();queuePreview();updateControls();
 }
 for(const id of Object.values(FIELD_IDS)) $(id).addEventListener($(id).type==='checkbox'||$(id).tagName==='SELECT'?'change':'input',syncSettings);

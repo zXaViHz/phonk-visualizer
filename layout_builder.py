@@ -99,14 +99,19 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
     card = fit(opaque, (L.card_w, L.card_h))
     if reference:
         # Keep the source and outer backdrop still; zoom only the card crop.
-        zw, zh = round(L.card_w * char_zoom), round(L.card_h * char_zoom)
-        enlarged = fit(opaque, (zw, zh))
-        # Use the thumbnail's center as the source subject, then compose that
-        # subject toward the selected side so the opposite half can hold text.
-        anchor_x = .40 if composition_side == "right" else .60
-        left = max(0, min(zw - L.card_w, round(anchor_x * zw - L.card_w / 2)))
-        top = max(0, min(zh - L.card_h, round(.22 * zh - L.card_h / 2)))
-        card = enlarged.crop((left, top, left + L.card_w, top + L.card_h))
+        if composition_side == "center":
+            # Keep the complete thumbnail visible and centered; text remains
+            # in the right column for this third layout option.
+            card = fit(opaque, (L.card_w, L.card_h))
+        else:
+            zw, zh = round(L.card_w * char_zoom), round(L.card_h * char_zoom)
+            enlarged = fit(opaque, (zw, zh))
+            # Select a focal crop from the thumbnail center, then move the
+            # subject toward the chosen side to leave room for the text.
+            anchor_x = .40 if composition_side == "right" else .60
+            left = max(0, min(zw - L.card_w, round(anchor_x * zw - L.card_w / 2)))
+            top = max(0, min(zh - L.card_h, round(.22 * zh - L.card_h / 2)))
+            card = enlarged.crop((left, top, left + L.card_w, top + L.card_h))
         blurred = ImageEnhance.Brightness(card.filter(ImageFilter.GaussianBlur(40))).enhance(.62)
         xx = np.arange(L.card_w, dtype=np.float32) / L.card_w
         amount = (np.clip((.62 - xx) / .32, 0, 1) if composition_side == "right"
@@ -167,8 +172,9 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                 factor = min(1100 / cutout.width, (L.card_h * 1.24) / cutout.height)
                 cutout = cutout.resize((round(cutout.width * factor), round(cutout.height * factor)),
                                       Image.Resampling.LANCZOS)
-                subject_x = (L.card_w - round(cutout.width * .90) if composition_side == "right"
-                             else -round(cutout.width * .10))
+                subject_x = ((L.card_w - cutout.width) // 2 if composition_side == "center" else
+                             (L.card_w - round(cutout.width * .90) if composition_side == "right"
+                              else -round(cutout.width * .10)))
                 card.alpha_composite(cutout, (subject_x, -12))
             brand_layer = text_layer(card.size, brand or "Empire Phonk", font, round(70 * title_scale / 100),
                                      (text_center, 350 + title_position_y), (*color, 255), 700)

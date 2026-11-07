@@ -52,7 +52,7 @@ class Settings(BaseModel):
     color: str = "#0066FF"
     style: Literal["youtube", "classic"] = "youtube"
     visualizer_mode: Literal["phonk", "techno"] = "phonk"
-    composition_side: Literal["left", "right"] = "right"
+    composition_side: Literal["left", "right", "center"] = "right"
     char_zoom: float = Field(default=1.35, ge=1.0, le=2.0, allow_inf_nan=False)
     intro_animation: bool = True
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
@@ -273,7 +273,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 14, **payload.model_dump()},
+        key = hashlib.sha256(json.dumps({"version": 15, **payload.model_dump()},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:
