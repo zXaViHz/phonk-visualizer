@@ -6,7 +6,8 @@
 - `start-web.cmd`: cấu hình môi trường portable và chạy `web_server.py`.
 - `web_server.py`: API, xem trước, upload và điều phối job.
 - `web_worker.py`: xử lý một job render riêng.
-- `web/`: giao diện trình duyệt (`index.html`, `app.js`, `style.css`) cùng preset sóng (`spectrum.js`, `techno_preset.js`).
+- `web/`: giao diện trình duyệt video (`index.html`, `app.js`, `style.css`) và Thumbnail Studio (`thumbnail.html`, `thumbnail.js`, `thumbnail.css`), cùng preset sóng (`spectrum.js`, `techno_preset.js`).
+- `/thumbnail`: trang thiết kế thumbnail canvas độc lập; nút gửi ảnh sẽ nạp ảnh PNG vào dự án Video Studio đang lưu trên trình duyệt.
 
 ## Xử lý media
 

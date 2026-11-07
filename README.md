@@ -60,6 +60,8 @@ Web mặc định tại **http://127.0.0.1:8877**. Nếu cổng đang bận, ứ
 5. Nhấn nút phát dưới khung hình để nghe và xem hiệu ứng trực tiếp từ audio.
 6. Bấm **Thử 15 giây** để xuất clip thử, hoặc **Tạo video** để dựng hết nhạc. Khi xong, xem video và tải **MP4** / **tracklist** ngay trên web.
 
+Để tự thiết kế thumbnail theo phong cách Majelpi, mở **Thumbnail Studio** trên thanh điều hướng hoặc vào `http://127.0.0.1:8877/thumbnail`. Chọn ảnh, chỉnh HUD/chữ/màu/zoom/grunge rồi tải PNG 1920×1080; **Dùng trong Video Studio** sẽ tải ảnh vào dự án hiện tại và giữ playlist đã chọn.
+
 Ba cách dùng ảnh:
 
 | Chế độ | Khi dùng |

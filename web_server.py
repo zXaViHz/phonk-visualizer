@@ -352,6 +352,10 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         filename = stem + {"video": ".mp4", "tracklist": "-tracklist.txt", "layout": "-layout.png"}[kind]
         return FileResponse(file, filename=filename, content_disposition_type="attachment" if download else "inline")
 
+    @app.get("/thumbnail")
+    def thumbnail_studio():
+        return FileResponse(ROOT / "web/thumbnail.html", media_type="text/html")
+
     @app.get("/")
     def home():
         return FileResponse(ROOT / "web/index.html", media_type="text/html")
