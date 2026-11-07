@@ -82,6 +82,7 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             show_timeline_times=settings.get("show_timeline_times", True),
             show_timeline_bar=settings.get("show_timeline_bar", True),
             visualizer_mode=settings.get("visualizer_mode", "phonk"),
+            intro_animation=settings.get("intro_animation", True),
             techno_text=settings.get("techno_text", "TECHNO MIX"), techno_color=color,
             techno_bounce=settings.get("techno_bounce", 1),
             techno_sensitivity=settings.get("techno_sensitivity", 1),

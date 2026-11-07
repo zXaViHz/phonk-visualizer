@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#101314">
   <title>Aura Studio — Tạo video nhạc của bạn</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=9">
+  <link rel="stylesheet" href="/static/style.css?v=10">
   <script src="/static/spectrum.js?v=2" defer></script>
   <script src="/static/techno_preset.js?v=5" defer></script>
-  <script src="/static/app.js?v=16" defer></script>
+  <script src="/static/app.js?v=17" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -55,6 +55,7 @@
           <div class="section-heading"><h2><span class="step-number">02</span>Chữ &amp; màu sắc</h2><span class="small-label">TÙY CHỈNH</span></div>
           <label class="field-label" for="visualizer-mode">Preset hiệu ứng</label>
           <select id="visualizer-mode"><option value="phonk">Phonk · hiệu ứng hiện tại</option><option value="techno">Techno · Nocturn Dark</option></select>
+          <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuyển động mở đầu nhẹ</b><small>Fade-in và zoom chậm trong 1,5 giây đầu</small></span></label>
           <div id="techno-controls" class="techno-controls" hidden>
             <label class="field-label" for="techno-effect">Kiểu hiệu ứng</label>
             <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option></select>

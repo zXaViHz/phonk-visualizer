@@ -50,6 +50,7 @@ class Settings(BaseModel):
     color: str = "#00FF00"
     style: Literal["youtube", "classic"] = "youtube"
     visualizer_mode: Literal["phonk", "techno"] = "phonk"
+    intro_animation: bool = True
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
     techno_color: str = "#39FF14"
     techno_effect: Literal["pulse", "glitch", "dream", "strobe"] = "pulse"

@@ -36,7 +36,7 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
                  timeline_width: int = 100, timeline_offset: int = 0,
                  show_timeline_times: bool = True, show_timeline_bar: bool = True,
                  visualizer_mode: str = "phonk", techno_effect: str = "pulse",
-                 techno_shake: float = .65) -> str:
+                 techno_shake: float = .65, intro_animation: bool = True) -> str:
     L = render_layout(style, fps, output_height, timeline_width, timeline_offset)
     techno = visualizer_mode == "techno"
     reference = style == "youtube"
@@ -163,8 +163,19 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
     else:
         timeline_source = "[withwave]"
     parts.append(f"{timeline_source}{','.join(time_filters + ['format=yuv420p'])}[animated]")
-    parts += ["[animated]null[vout]" if particles or techno else
-              f"[canvas][animated]overlay={strip_x}:{strip_y}:format=yuv420[vout]"]
+    parts += ["[animated]null[composite]" if particles or techno else
+              f"[canvas][animated]overlay={strip_x}:{strip_y}:format=yuv420[composite]"]
+    if intro_animation and total > 0:
+        intro_frames = max(2, round(L.fps * 1.5))
+        parts += ["[composite]split[introin][bodyin]",
+                  f"[introin]trim=end_frame={intro_frames},setpts=PTS-STARTPTS,"
+                  f"zoompan=z='1.045-0.045*on/{intro_frames - 1}':"
+                  f"x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={L.width}x{L.height}:fps={L.fps},"
+                  "fade=t=in:st=0:d=0.18,format=yuv420p[intro]",
+                  f"[bodyin]trim=start_frame={intro_frames},setpts=PTS-STARTPTS[body]",
+                  "[intro][body]concat=n=2:v=1:a=0[vout]"]
+    else:
+        parts.append("[composite]null[vout]")
     return ";\n".join(parts)
 
 
@@ -203,7 +214,8 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  visualizer_mode: str = "phonk", techno_text: str = "TECHNO MIX",
                  techno_color: tuple[int, int, int] = (57, 255, 20),
                  techno_bounce: float = 1.0, techno_sensitivity: float = 1.0,
-                 techno_effect: str = "pulse", techno_shake: float = .65) -> None:
+                 techno_effect: str = "pulse", techno_shake: float = .65,
+                 intro_animation: bool = True) -> None:
     if render_preset not in {"balanced", "fast", "draft"}:
         raise ValueError("Unknown render preset: " + render_preset)
     L = render_layout(style, 24 if render_preset == "draft" else 30,
@@ -218,7 +230,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     graph = build_filter(total, color, particles is not None, style, L.fps,
                          720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
                          timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
-                         visualizer_mode, techno_effect, techno_shake)
+                         visualizer_mode, techno_effect, techno_shake, intro_animation)
     wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
     hud_width = max(2, round(L.width * .60 / 2) * 2)
     hud_height = max(2, round(L.height * .40 / 2) * 2)
