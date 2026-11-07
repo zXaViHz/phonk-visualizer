@@ -162,7 +162,7 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
             text_center = round(L.card_w * (.25 if composition_side == "right" else .75))
             text_center += round(L.card_w * title_position_x / 100) * (1 if composition_side == "right" else -1)
             heading_center = round(L.card_w * (.25 if composition_side == "right" else .75))
-            heading_text = text_layer(card.size, heading or "AURA", font, 300, (heading_center, 195),
+            heading_text = text_layer(card.size, heading, font, 300, (heading_center, 195),
                                       (255, 255, 255, round(255 * heading_opacity)), 1080,
                                       condensed=True)
             heading_layer.alpha_composite(heading_text)
@@ -189,10 +189,10 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                              (L.card_w - round(cutout.width * .90) if composition_side == "right"
                               else -round(cutout.width * .10)))
                 card.alpha_composite(cutout, (subject_x, -12))
-            brand_layer = text_layer(card.size, brand or "Empire Phonk", font, round(70 * title_scale / 100),
+            brand_layer = text_layer(card.size, brand, font, round(70 * title_scale / 100),
                                      (text_center, 350 + title_position_y), (*color, 255), 700)
             neon = Image.new("RGBA", card.size)
-            secondary = text_layer(card.size, subtitle or "AURA BOOSTER", font, round(94 * subtitle_scale / 100), (text_center, 465 + title_position_y),
+            secondary = text_layer(card.size, subtitle, font, round(94 * subtitle_scale / 100), (text_center, 465 + title_position_y),
                                     (255, 255, 255, 255), 760, condensed=True)
             card.alpha_composite(brand_layer)
         else:

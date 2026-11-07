@@ -273,7 +273,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 16, **payload.model_dump()},
+        key = hashlib.sha256(json.dumps({"version": 17, **payload.model_dump()},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:

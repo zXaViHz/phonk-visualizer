@@ -26,9 +26,6 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
     """Write 60 opaque RGBA card frames; only this card region is animated."""
     if not enabled or not clean_card.is_file():
         return None
-    brand = brand or "Empire Phonk"
-    subtitle = subtitle or "AURA BOOSTER"
-    heading = heading or "AURA"
     clean = Image.open(clean_card).convert("RGBA")
     w, h = clean.size
     cx = round(w * (.25 if side == "right" else .75))
@@ -61,20 +58,21 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
         # Oversized translucent AURA glides into the text half, clipped by card.
         aura_p = ease_out((t - .1) / 1.9)
         aura_alpha = round(255 * heading_opacity * min(1, max(0, t / 1.2)))
-        aura_font = font(300)
-        aura_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
-        box = aura_draw.textbbox((0, 0), heading or "AURA", font=aura_font)
-        glyph = Image.new("RGBA", (box[2] - box[0] + 4, box[3] - box[1] + 4), (0, 0, 0, 0))
-        ImageDraw.Draw(glyph).text((2 - box[0], 2 - box[1]), heading or "AURA", font=aura_font,
-                                   fill=(255, 255, 255, aura_alpha))
-        heading_center = round(w * (.25 if text_left else .75))
-        target_x = heading_center - glyph.width // 2
-        target_x += round((220 if text_left else -220) * (1 - aura_p))
-        target_y = 195 - glyph.height // 2
-        aura_layer = Image.new("RGBA", (w, h))
-        aura_layer.alpha_composite(glyph, (target_x, target_y))
-        aura_layer.putalpha(ImageChops_multiply(aura_layer.getchannel("A"), aura_clip))
-        frame.alpha_composite(aura_layer)
+        if heading.strip():
+            aura_font = font(300)
+            aura_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+            box = aura_draw.textbbox((0, 0), heading, font=aura_font)
+            glyph = Image.new("RGBA", (box[2] - box[0] + 4, box[3] - box[1] + 4), (0, 0, 0, 0))
+            ImageDraw.Draw(glyph).text((2 - box[0], 2 - box[1]), heading,
+                                       fill=(255, 255, 255, aura_alpha))
+            heading_center = round(w * (.25 if text_left else .75))
+            target_x = heading_center - glyph.width // 2
+            target_x += round((220 if text_left else -220) * (1 - aura_p))
+            target_y = 195 - glyph.height // 2
+            aura_layer = Image.new("RGBA", (w, h))
+            aura_layer.alpha_composite(glyph, (target_x, target_y))
+            aura_layer.putalpha(ImageChops_multiply(aura_layer.getchannel("A"), aura_clip))
+            frame.alpha_composite(aura_layer)
 
         stack_p = ease_out((t - .25) / 1.05)
         stack_alpha = round(255 * stack_p)
@@ -82,8 +80,10 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
         stack = Image.new("RGBA", (w, h))
         d = ImageDraw.Draw(stack)
         if stack_alpha:
-            d.text((cx, 350 + title_position_y + offset), brand, font=font(round(70 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
-            d.text((cx, 465 + title_position_y + offset), subtitle, font=font(round(94 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
+            if brand.strip():
+                d.text((cx, 350 + title_position_y + offset), brand, font=font(round(70 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
+            if subtitle.strip():
+                d.text((cx, 465 + title_position_y + offset), subtitle, font=font(round(94 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
         frame.alpha_composite(stack)
 
         time_p = ease_out((t - .45) / .95)
