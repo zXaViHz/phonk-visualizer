@@ -43,14 +43,15 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     video_name: str = Field(default="Aura Mix", min_length=1, max_length=100)
     heading: str = Field(default="AURA", max_length=32)
-    title: str = Field(default="DOMINANCE", max_length=80)
+    title: str = Field(default="Empire Phonk", max_length=80)
     subtitle: str = Field(default="AURA BOOSTER", max_length=80)
     title_scale: int = Field(default=100, ge=50, le=150)
     subtitle_scale: int = Field(default=100, ge=50, le=150)
-    color: str = "#00FF00"
+    color: str = "#0066FF"
     style: Literal["youtube", "classic"] = "youtube"
     visualizer_mode: Literal["phonk", "techno"] = "phonk"
     composition_side: Literal["left", "right"] = "right"
+    char_zoom: float = Field(default=1.35, ge=1.0, le=2.0, allow_inf_nan=False)
     intro_animation: bool = True
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
     techno_color: str = "#39FF14"
@@ -196,7 +197,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
 
     @app.get("/api/health")
     def health():
-        return {"app": APP_ID, "release": "aura-speed-v9", "ready": tool_error is None, "error": tool_error,
+        return {"app": APP_ID, "release": "aura-speed-v10", "ready": tool_error is None, "error": tool_error,
                 "audio_extensions": sorted(AUDIO_EXTENSIONS), "image_limit": MAX_IMAGE_BYTES,
                 "audio_limit": MAX_AUDIO_BYTES}
 
@@ -270,7 +271,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 9, **payload.model_dump()},
+        key = hashlib.sha256(json.dumps({"version": 13, **payload.model_dump()},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:
@@ -297,9 +298,12 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              show_timeline_bar=settings.show_timeline_bar and not mode_techno,
                              title_scale=settings.title_scale, subtitle_scale=settings.subtitle_scale,
                              composition_side=settings.composition_side,
+                             char_zoom=settings.char_zoom, brand=settings.title,
                              full_frame=mode_techno)
         return {"id": key, "image_url": f"/api/previews/{key}",
-                "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset))}
+                "intro_url": f"/api/previews/{key}/intro-card",
+                "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset,
+                                                     settings.composition_side))}
 
     @app.post("/api/preview")
     def preview(payload: PreviewRequest):
@@ -315,6 +319,14 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         path = store.previews / valid_id(preview_id) / "temp_base_layout.png"
         if not path.is_file():
             raise HTTPException(404, "Chưa có ảnh xem trước.")
+        return FileResponse(path, media_type="image/png")
+
+    @app.get("/api/previews/{preview_id}/intro-card")
+    def preview_intro_card(preview_id: str):
+        from web_store import valid_id
+        path = store.previews / valid_id(preview_id) / "intro_card_clean.png"
+        if not path.is_file():
+            raise HTTPException(404, "No animated card for this preview")
         return FileResponse(path, media_type="image/png")
 
     @app.post("/api/jobs", status_code=202)

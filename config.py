@@ -37,10 +37,10 @@ class Layout:
 
 LAYOUT = Layout()
 YOUTUBE_LAYOUT = Layout(
-    card_x=210, card_y=120, card_w=1500, card_h=840,
-    bar_x=1000, bar_y=765, bar_w=666, bar_h=16,
-    wave_x=210, wave_y=840, wave_w=1500, wave_h=120,
-    timer_y=738, timer_size=20,
+    card_x=240, card_y=135, card_w=1440, card_h=810,
+    bar_x=340, bar_y=785, bar_w=520, bar_h=8,
+    wave_x=240, wave_y=825, wave_w=1440, wave_h=120,
+    timer_y=755, timer_size=20,
 )
 
 
@@ -52,12 +52,17 @@ def get_layout(style: str) -> Layout:
     raise ValueError(f"Unknown visual style: {style}")
 
 
-def customize_timeline(style: str, width_percent: int = 100, vertical_offset: int = 0) -> Layout:
+def customize_timeline(style: str, width_percent: int = 100, vertical_offset: int = 0,
+                       composition_side: str = "right") -> Layout:
     """Place the right-aligned progress bar and its labels within the artwork card."""
     layout = get_layout(style)
     width = round(layout.bar_w * width_percent / 100 / 2) * 2
     width = max(240, min(layout.bar_w, width))
-    x = layout.bar_x + layout.bar_w - width
+    if style == "youtube":
+        center = layout.card_x + round(layout.card_w * (.25 if composition_side == "right" else .75))
+        x = center - width // 2
+    else:
+        x = layout.bar_x + layout.bar_w - width
     y = max(layout.card_y + 40, min(layout.card_y + layout.card_h - 65,
                                     layout.bar_y + vertical_offset))
     return replace(layout, bar_x=x, bar_y=y, bar_w=width,

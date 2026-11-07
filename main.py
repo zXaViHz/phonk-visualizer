@@ -26,8 +26,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--output", type=Path, default=ROOT / "output/aura_mix.mp4")
     p.add_argument("--style", choices=("youtube", "classic"), default="youtube",
                    help="Visual preset (default: youtube, matched to the supplied reference)")
-    p.add_argument("--color", help="Theme hex (default: #00FF00 for youtube, #00FF55 for classic)")
-    p.add_argument("--title", default="DOMINANCE")
+    p.add_argument("--color", help="Theme hex (default: #0066FF for youtube, #00FF55 for classic)")
+    p.add_argument("--title", default="Empire Phonk", help="Colored brand / channel title")
+    p.add_argument("--brand", help="Colored brand / channel title (overrides --title)")
+    p.add_argument("--char-side", choices=("left", "right"), default="right",
+                   help="Character side of the split card (default: right)")
+    p.add_argument("--char-zoom", type=float, default=1.35, help="Close-up crop scale, 1.0–2.0")
     p.add_argument("--heading", default="AURA", help="Large background title")
     p.add_argument("--wave-strength", type=float, default=1.25, help="Beat spectrum strength, 0.5 to 2.5")
     p.add_argument("--heading-opacity", type=float, default=.50, help="Heading opacity, 0.1 to 1.0")
@@ -70,7 +74,9 @@ def main(argv: list[str] | None = None) -> int:
         from layout_builder import build_layout, load_source
         from video_renderer import check_encoder, render_video
 
-        color = parse_color(args.color or ("#00FF00" if args.style == "youtube" else "#00FF55"))
+        color = parse_color(args.color or ("#0066FF" if args.style == "youtube" else "#00FF55"))
+        if not 1 <= args.char_zoom <= 2:
+            raise ValueError("Character zoom must be between 1.0 and 2.0")
         if not .5 <= args.wave_strength <= 2.5 or not .1 <= args.heading_opacity <= 1:
             raise ValueError("Wave strength must be 0.5–2.5 and heading opacity 0.1–1.0")
         image = args.image.resolve()
@@ -118,13 +124,19 @@ def main(argv: list[str] | None = None) -> int:
         encoder = check_encoder(ffmpeg, encoder="nvidia" if args.gpu else args.encoder)
         output.parent.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix=".phonk-", dir=output.parent)).resolve()
-        base = build_layout(image, work, font, color, args.raw_image, args.title,
+        brand = args.brand or args.title
+        base = build_layout(image, work, font, color, args.raw_image,
+                            "" if args.style == "youtube" else brand,
                             args.subtitle, args.rembg_model, args.style, background,
-                            args.heading, args.text_overlay, heading_opacity=args.heading_opacity)
+                            args.heading, args.text_overlay, heading_opacity=args.heading_opacity,
+                            composition_side=args.char_side, char_zoom=args.char_zoom, brand=brand)
         audio = process_audio(tracks, work, ffmpeg, ffprobe, args.test)
         render_video(base, audio.path, work, output, font, audio.total_duration,
                      audio.render_duration, color, ffmpeg, args.gpu, particles, args.overwrite, args.style,
-                     wave_strength=args.wave_strength, encoder=encoder, render_preset=args.render_preset)
+                     wave_strength=args.wave_strength, encoder=encoder, render_preset=args.render_preset,
+                     intro_animation=True, composition_side=args.char_side,
+                     brand=brand, subtitle=args.subtitle, heading=args.heading,
+                     heading_opacity=args.heading_opacity)
         # Keep a per-video tracklist and the requested conventional filename.
         import shutil
         shutil.copyfile(audio.tracklist, output.with_suffix(".tracklist.txt"))

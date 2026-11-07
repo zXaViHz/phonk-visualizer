@@ -78,6 +78,8 @@ Giữ cửa sổ máy chủ mở trong lúc xử lý. File tải lên, ảnh xem
 
 Máy hiện tại đã cài dependencies web. Trên máy mới, cài `requirements.txt`, cấu hình FFmpeg rồi chạy launcher. Không cần Node/npm. `requirements-dev.txt` bổ sung thư viện kiểm thử API.
 
+YouTube split-card intro: the outer background stays still while the 2-second frosted-panel reveal runs inside the card. Choose the character side and crop zoom in Aura Studio. CLI options: `--char-side left|right`, `--char-zoom 1.35`, and `--brand "Empire Phonk"`.
+
 ## Dùng ảnh riêng theo phong cách video mẫu
 
 Đặt **ảnh riêng chưa có chữ** tại `input/thumbnail.jpg`, nhạc tại `input/music/`, rồi chạy:

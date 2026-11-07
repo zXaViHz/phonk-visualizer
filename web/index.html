@@ -51,13 +51,14 @@
           <select id="image-mode"><option value="overlay">Giữ ảnh &amp; thêm chữ</option><option value="raw">T&#xE1;ch nh&#xE2;n v&#x1EADt c&#x1EADn c&#x1EA3nh b&#xEA;n ph&#x1EA3i</option><option value="ready">Thumbnail đã có chữ</option></select>
           <label class="field-label" for="composition-side">B&#x1ED1; c&#x1EE5;c nh&#xE2;n v&#x1EAD;t</label>
           <select id="composition-side"><option value="right">Nh&#xE2;n v&#x1EAD;t b&#xEA;n ph&#x1EA3;i &#xB7; ch&#x1EEF; b&#xEA;n tr&#xE1;i</option><option value="left">Nh&#xE2;n v&#x1EAD;t b&#xEA;n tr&#xE1;i &#xB7; ch&#x1EEF; b&#xEA;n ph&#x1EA3;i</option></select>
+          <label class="field-label range-label" for="char-zoom">Zoom c&#x1EAD;n nh&#xE2;n v&#x1EAD;t <output id="char-zoom-value">1.35&#215;</output></label><input class="settings-range" id="char-zoom" type="range" min="1" max="2" step="0.05" value="1.35">
           <p id="mode-hint" class="field-hint">Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.</p>
         </section>
         <section class="design-section">
           <div class="section-heading"><h2><span class="step-number">02</span>Chữ &amp; màu sắc</h2><span class="small-label">TÙY CHỈNH</span></div>
           <label class="field-label" for="visualizer-mode">Preset hiệu ứng</label>
           <select id="visualizer-mode"><option value="phonk">Phonk · hiệu ứng hiện tại</option><option value="techno">Techno · Nocturn Dark</option></select>
-          <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuyển động mở đầu</b><small>Zoom c&#x1EAD;n c&#x1EA3nh nh&#xE2;n v&#x1EADt r&#x1ED3i l&#xF9;i ra trong 1,5 gi&#xE2;y &#x111;&#x1EA7;u</small></span></label>
+          <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuy&#x1EC3;n &#x111;&#x1ED9;ng m&#x1EDF; &#x111;&#x1EA7;u</b><small>Ch&#x1EEF; v&#xE0; b&#x1EA3;ng k&#xED;nh m&#x1EDD; hi&#x1EC7;n d&#x1EA7;n trong 2 gi&#xE2;y &#x111;&#x1EA7;u</small></span></label>
           <div id="techno-controls" class="techno-controls" hidden>
             <label class="field-label" for="techno-effect">Kiểu hiệu ứng</label>
             <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option></select>
@@ -70,14 +71,14 @@
             <p class="field-hint">Sóng bắt đầu ở giữa, hai bên phản chiếu nhau và bung dần ra ngoài.</p>
           </div>
           <div id="phonk-controls">
-          <div class="two-fields"><div><label class="field-label" for="heading">Chữ lớn phía sau</label><input id="heading" type="text" value="AURA" maxlength="32" autocomplete="off"></div><div><label class="field-label" for="theme-color">Màu chủ đạo</label><label class="color-field"><input id="theme-color" type="color" value="#00ff00" aria-label="Chọn màu neon"><span id="color-value">#00FF00</span></label></div></div>
+          <div class="two-fields"><div><label class="field-label" for="heading">Chữ lớn phía sau</label><input id="heading" type="text" value="AURA" maxlength="32" autocomplete="off"></div><div><label class="field-label" for="theme-color">Màu chủ đạo</label><label class="color-field"><input id="theme-color" type="color" value="#0066ff" aria-label="Chọn màu neon"><span id="color-value">#0066FF</span></label></div></div>
           <div class="heading-opacity-control">
             <label class="field-label range-label" for="heading-opacity">Độ rõ chữ AURA <output id="heading-opacity-value">50%</output></label>
             <input class="settings-range" id="heading-opacity" type="range" min="0.1" max="1" step="0.01" value="0.50" aria-describedby="heading-opacity-hint">
             <div class="opacity-presets" role="group" aria-label="Chọn nhanh độ rõ chữ AURA"><button type="button" data-heading-opacity="0.30" aria-pressed="false">Mờ 30%</button><button type="button" data-heading-opacity="0.50" class="selected" aria-pressed="true">Vừa 50%</button><button type="button" data-heading-opacity="0.80" aria-pressed="false">Rõ 80%</button></div>
             <p id="heading-opacity-hint" class="field-hint">Kéo sang phải để chữ AURA hiện rõ hơn. Mức này cũng áp dụng khi xuất MP4.</p>
           </div>
-          <label class="field-label" for="title">Tiêu đề chính</label><input id="title" type="text" value="DOMINANCE" maxlength="80" autocomplete="off">
+          <label class="field-label" for="title">T&#xEA;n k&#xEA;nh / th&#x1B0;&#x1A1;ng hi&#x1EC7;u</label><input id="title" type="text" value="Empire Phonk" maxlength="80" autocomplete="off">
           <label class="field-label" for="subtitle">Dòng phụ</label><input id="subtitle" type="text" value="AURA BOOSTER" maxlength="80" autocomplete="off">
           <div class="text-size-control">
             <label class="field-label range-label" for="title-scale">Cỡ tiêu đề chính <output id="title-scale-value">100%</output></label>
@@ -86,7 +87,7 @@
             <input class="settings-range" id="subtitle-scale" type="range" min="50" max="150" step="5" value="100" aria-describedby="text-size-hint">
             <p id="text-size-hint" class="field-hint">100% là cỡ mặc định. Chỉnh cỡ chữ không đổi độ phân giải, FPS hay số khung hình khi xuất.</p>
           </div>
-          <div class="palette" aria-label="Bảng màu nhanh"><button class="swatch selected" data-color="#00FF00" aria-label="Xanh neon" style="--swatch:#00ff00"></button><button class="swatch" data-color="#FF0033" aria-label="Đỏ" style="--swatch:#ff0033"></button><button class="swatch" data-color="#A020F0" aria-label="Tím" style="--swatch:#a020f0"></button><button class="swatch" data-color="#00CCFF" aria-label="Cyan" style="--swatch:#00ccff"></button><span>Chọn một màu, tạo một vibe.</span></div>
+          <div class="palette" aria-label="Bảng màu nhanh"><button class="swatch selected" data-color="#0066FF" aria-label="Xanh &#x111;i&#x1EC7;n" style="--swatch:#0066ff"></button><button class="swatch" data-color="#00FF00" aria-label="Xanh neon" style="--swatch:#00ff00"></button><button class="swatch" data-color="#FF0033" aria-label="Đỏ" style="--swatch:#ff0033"></button><button class="swatch" data-color="#A020F0" aria-label="Tím" style="--swatch:#a020f0"></button><button class="swatch" data-color="#00CCFF" aria-label="Cyan" style="--swatch:#00ccff"></button><span>Chọn một màu, tạo một vibe.</span></div>
           <label class="field-label range-label" for="wave-strength">Độ nảy sóng theo beat <output id="wave-strength-value">1.25×</output></label><input class="settings-range" id="wave-strength" type="range" min="0.5" max="2.5" step="0.05" value="1.25">
           <p class="field-hint">Bật theo bass và âm lượng, hạ nhanh khi nhạc nhỏ.</p>
           </div>

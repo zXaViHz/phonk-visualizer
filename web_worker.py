@@ -56,6 +56,8 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
                             title_scale=settings.get("title_scale", 100),
                             subtitle_scale=settings.get("subtitle_scale", 100),
                             composition_side=settings.get("composition_side", "right"),
+                            char_zoom=settings.get("char_zoom", 1.35),
+                            brand=settings.get("title", "Empire Phonk"),
                             full_frame=mode_techno)
         tracks = []
         for upload_id in request["audio_ids"]:
@@ -85,6 +87,12 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             visualizer_mode=settings.get("visualizer_mode", "phonk"),
             intro_animation=settings.get("intro_animation", True),
             composition_side=settings.get("composition_side", "right"),
+            brand=settings.get("title", "Empire Phonk"),
+            subtitle=settings.get("subtitle", "AURA BOOSTER"),
+            heading=settings.get("heading", "AURA"),
+            heading_opacity=settings.get("heading_opacity", .22),
+            title_scale=settings.get("title_scale", 100),
+            subtitle_scale=settings.get("subtitle_scale", 100),
             techno_text=settings.get("techno_text", "TECHNO MIX"), techno_color=color,
             techno_bounce=settings.get("techno_bounce", 1),
             techno_sensitivity=settings.get("techno_sensitivity", 1),

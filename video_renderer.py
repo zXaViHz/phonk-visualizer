@@ -12,8 +12,9 @@ from techno_visualizer import stream_techno_overlay
 
 
 def render_layout(style: str, fps: int, output_height: int = 1080,
-                  timeline_width: int = 100, timeline_offset: int = 0):
-    layout = customize_timeline(style, timeline_width, timeline_offset)
+                  timeline_width: int = 100, timeline_offset: int = 0,
+                  composition_side: str = "right"):
+    layout = customize_timeline(style, timeline_width, timeline_offset, composition_side)
     if output_height == 720:
         # Even geometry keeps YUV420 crops and overlay positions aligned.
         geometry = {name: max(2, round(getattr(layout, name) / 3) * 2)
@@ -37,8 +38,8 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
                  show_timeline_times: bool = True, show_timeline_bar: bool = True,
                  visualizer_mode: str = "phonk", techno_effect: str = "pulse",
                  techno_shake: float = .65, intro_animation: bool = True,
-                 composition_side: str = "right") -> str:
-    L = render_layout(style, fps, output_height, timeline_width, timeline_offset)
+                 composition_side: str = "right", intro_frames_input: bool = False) -> str:
+    L = render_layout(style, fps, output_height, timeline_width, timeline_offset, composition_side)
     techno = visualizer_mode == "techno"
     reference = style == "youtube"
     dot_size = 26 if output_height == 720 else 40
@@ -166,17 +167,12 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
     parts.append(f"{timeline_source}{','.join(time_filters + ['format=yuv420p'])}[animated]")
     parts += ["[animated]null[composite]" if particles or techno else
               f"[canvas][animated]overlay={strip_x}:{strip_y}:format=yuv420[composite]"]
-    if intro_animation and total > 0:
-        intro_frames = max(2, round(L.fps * 1.5))
-        focus_x = .28 if composition_side == "left" else .72
-        parts += ["[composite]split[introin][bodyin]",
-                  f"[introin]trim=end_frame={intro_frames},setpts=PTS-STARTPTS,"
-                  f"zoompan=z='1+0.24*pow(1-on/{intro_frames - 1},2)':"
-                  f"x='iw*{focus_x}-iw/zoom*{focus_x}':y='ih*0.38-ih/zoom*0.38':"
-                  f"d=1:s={L.width}x{L.height}:fps={L.fps},"
-                  "fade=t=in:st=0:d=0.24,format=yuv420p[intro]",
-                  f"[bodyin]trim=start_frame={intro_frames},setpts=PTS-STARTPTS[body]",
-                  "[intro][body]concat=n=2:v=1:a=0[vout]"]
+    if intro_animation and intro_frames_input and total > 0:
+        intro_idx = 6 if particles else 5
+        parts += [f"[{intro_idx}:v]fps={L.fps},scale={L.card_w}:{L.card_h},format=rgba,"
+                  f"trim=end_frame={round(L.fps * 2)},setpts=PTS-STARTPTS[introcard]",
+                  f"[composite][introcard]overlay={L.card_x}:{L.card_y}:format=yuv420:"
+                  "eof_action=pass:repeatlast=0:shortest=0:enable='lt(t,2)'[vout]"]
     else:
         parts.append("[composite]null[vout]")
     return ";\n".join(parts)
@@ -218,11 +214,15 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  techno_color: tuple[int, int, int] = (57, 255, 20),
                  techno_bounce: float = 1.0, techno_sensitivity: float = 1.0,
                  techno_effect: str = "pulse", techno_shake: float = .65,
-                 intro_animation: bool = True, composition_side: str = "right") -> None:
+                 intro_animation: bool = True, composition_side: str = "right",
+                 brand: str = "Empire Phonk", subtitle: str = "AURA BOOSTER",
+                 heading: str = "AURA", heading_opacity: float = .22,
+                 title_scale: int = 100, subtitle_scale: int = 100) -> None:
     if render_preset not in {"balanced", "fast", "draft"}:
         raise ValueError("Unknown render preset: " + render_preset)
     L = render_layout(style, 24 if render_preset == "draft" else 30,
-                      720 if render_preset == "draft" else 1080, timeline_width, timeline_offset)
+                      720 if render_preset == "draft" else 1080, timeline_width, timeline_offset,
+                      composition_side)
     encoder = encoder or ("h264_nvenc" if gpu else "libx264")
     if encoder not in {"libx264", "h264_amf", "h264_nvenc"}:
         raise ValueError("Unknown video encoder: " + encoder)
@@ -230,10 +230,17 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     # comma and backslash escaping from drawtext entirely. All input paths are argv.
     shutil.copyfile(font, work / "timer-font.ttf")
     (work / "total-time.txt").write_text(timestamp(total, total >= 3600), encoding="ascii")
+    from intro_animator import generate_intro_frames
+    intro_frames = generate_intro_frames(base.parent / "intro_card_clean.png", work, font,
+                                         brand, subtitle, heading, color, composition_side,
+                                         total, intro_animation and visualizer_mode != "techno",
+                                         heading_opacity, title_scale, subtitle_scale,
+                                         show_timeline_bar, show_timeline_times)
     graph = build_filter(total, color, particles is not None, style, L.fps,
                          720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
                          timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
-                         visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side)
+                         visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side,
+                         intro_frames is not None)
     wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
     hud_width = max(2, round(L.width * .60 / 2) * 2)
     hud_height = max(2, round(L.height * .40 / 2) * 2)
@@ -249,6 +256,8 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                "-framerate", str(L.fps), "-i", "pipe:0"]
     if particles:
         command += ["-stream_loop", "-1", "-i", str(particles)]
+    if intro_frames:
+        command += ["-framerate", str(L.fps), "-i", str(intro_frames / "frame_%03d.png")]
     # The bounded graph contains no user paths; pass as one argv item. FFmpeg 9
     # removed the older -filter_complex_script option. Keep a copy for diagnosis.
     command += ["-filter_complex", graph, "-map", "[vout]", "-map", "[aout]"]

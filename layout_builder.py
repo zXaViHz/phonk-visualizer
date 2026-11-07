@@ -64,8 +64,9 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                  timeline_width: int = 100, timeline_offset: int = 0,
                  show_timeline_bar: bool = True, full_frame: bool = False,
                  title_scale: int = 100, subtitle_scale: int = 100,
-                 composition_side: str = "right") -> Path:
-    L = customize_timeline(style, timeline_width, timeline_offset)
+                 composition_side: str = "right", char_zoom: float = 1.35,
+                 brand: str = "Empire Phonk") -> Path:
+    L = customize_timeline(style, timeline_width, timeline_offset, composition_side)
     reference = style == "youtube"
     source = load_source(image)
     # Flatten transparent artwork against black for the background.
@@ -83,7 +84,7 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
         backdrop.alpha_composite(background)
     outer = ImageEnhance.Brightness(
         fit(backdrop, (L.width, L.height)).filter(
-            ImageFilter.GaussianBlur(10 if reference else 30))).enhance(0.85 if reference else 0.5)
+            ImageFilter.GaussianBlur(28 if reference else 30))).enhance(0.85 if reference else 0.5)
     yy, xx = np.ogrid[-1:1:complex(L.height), -1:1:complex(L.width)]
     alpha = np.clip((xx * xx + yy * yy) * (38 if reference else 65), 0, 130).astype(np.uint8)
     vignette = Image.new("RGBA", outer.size, (0, 0, 0, 0))
@@ -95,7 +96,24 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
         fill=(0, 0, 0, 190))
     outer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(30)))
     card = fit(opaque, (L.card_w, L.card_h))
-    if raw or overlay_text:
+    if reference:
+        # Keep the source and outer backdrop still; zoom only the card crop.
+        zw, zh = round(L.card_w * char_zoom), round(L.card_h * char_zoom)
+        enlarged = fit(opaque, (zw, zh))
+        # Bias the close-up crop back toward the thumbnail's central subject,
+        # leaving it near the center seam instead of at the card's far edge.
+        anchor_x = .40 if composition_side == "right" else .60
+        left = max(0, min(zw - L.card_w, round(anchor_x * zw - L.card_w / 2)))
+        top = max(0, min(zh - L.card_h, round(.22 * zh - L.card_h / 2)))
+        card = enlarged.crop((left, top, left + L.card_w, top + L.card_h))
+        blurred = ImageEnhance.Brightness(card.filter(ImageFilter.GaussianBlur(40))).enhance(.62)
+        xx = np.arange(L.card_w, dtype=np.float32) / L.card_w
+        amount = (np.clip((.62 - xx) / .32, 0, 1) if composition_side == "right"
+                  else np.clip((xx - .38) / .32, 0, 1))
+        panel = np.broadcast_to((amount * 255).astype(np.uint8), (L.card_h, L.card_w)).copy()
+        card.paste(blurred, (0, 0), Image.fromarray(panel))
+        card.save(work / "intro_card_clean.png")
+    if raw or overlay_text or reference:
         subject = None
         if raw:
             if foreground_image:
@@ -122,8 +140,9 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                                                            (L.card_h, L.card_w)).copy()))
             card.alpha_composite(fade)
             heading_layer = Image.new("RGBA", card.size)
-            text_center = round(L.card_w * (.37 if composition_side == "right" else .63))
-            heading_text = text_layer(card.size, heading, font, 360, (text_center, 218),
+            text_center = round(L.card_w * (.25 if composition_side == "right" else .75))
+            heading_center = round(L.card_w * (.25 if composition_side == "right" else .75))
+            heading_text = text_layer(card.size, heading or "AURA", font, 210, (heading_center, 195),
                                       (255, 255, 255, round(255 * heading_opacity)), 1080,
                                       condensed=True)
             heading_layer.alpha_composite(heading_text)
@@ -139,10 +158,12 @@ def build_layout(image: Path, work: Path, font: Path, color: tuple[int, int, int
                                       Image.Resampling.LANCZOS)
                 subject_x = L.card_w - round(cutout.width * .90) if composition_side == "right" else -round(cutout.width * .10)
                 card.alpha_composite(cutout, (subject_x, -12))
-            neon = text_layer(card.size, title, font, round(88 * title_scale / 100),
-                              (text_center, 420), (*color, 255), 680, condensed=True)
-            secondary = text_layer(card.size, subtitle, font, round(92 * subtitle_scale / 100), (text_center, 530),
-                                    (255, 255, 255, 255), 780, condensed=True)
+            brand_layer = text_layer(card.size, brand or "Empire Phonk", font, round(48 * title_scale / 100),
+                                     (text_center, 350), (*color, 255), 560)
+            neon = Image.new("RGBA", card.size)
+            secondary = text_layer(card.size, subtitle or "AURA BOOSTER", font, round(68 * subtitle_scale / 100), (text_center, 465),
+                                    (255, 255, 255, 255), 620, condensed=True)
+            card.alpha_composite(brand_layer)
         else:
             card.alpha_composite(text_layer(card.size, heading, font, 260, (900, 260),
                                              (245, 249, 245, round(255 * heading_opacity)), 1250))
