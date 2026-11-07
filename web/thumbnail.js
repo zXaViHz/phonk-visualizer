@@ -3,13 +3,13 @@
 const $ = id => document.getElementById(id);
 const W = 1920, H = 1080, STORAGE = 'aura-thumbnail-project-v1';
 const canvas = $('thumbnail-canvas'), ctx = canvas.getContext('2d');
-const defaults = {zoom:1,panX:0,panY:0,color:'#FF0022',mainTitle:'AURA',mainSize:155,mainY:865,upperTitle:'',upperSize:54,upperY:765,subtitle:'1 HOUR OF AURA SONGS 2026',subtitleSize:30,subtitleY:955,brand:'majelpi',duration:'60:00',year:'2026',glow:72,grunge:62,tint:15,brightness:100,contrast:118,distressed:true};
+const defaults = {zoom:1,panX:0,panY:0,color:'#FF0022',mainTitle:'AURA',mainSize:155,mainY:865,upperTitle:'',upperSize:54,upperY:765,subtitle:'1 HOUR OF AURA SONGS 2026',subtitleSize:30,subtitleY:955,brand:'majelpi',duration:'60:00',year:'2026',hudLeft1:'1 HOUR OF',hudLeft2:'VIRAL PHONK',hudLeft3:'MIX PLAYLIST',hudRight1:'VIRAL PHONK',hudRight2:'MIX',hudVertical:'AURA • PHONK • 2026 • PLAYLIST',glow:72,grunge:62,tint:15,brightness:100,contrast:118,distressed:true};
 let settings = {...defaults}, sourceImage = null, sourceUrl = null, borderCanvas = null, borderIntensity = -1;
 
 function readSaved() {
   try { settings={...defaults,...JSON.parse(localStorage.getItem(STORAGE)||'{}')}; }
   catch (_) { settings={...defaults}; }
-  for(const [key,id] of Object.entries({zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',color:'theme-color',mainTitle:'main-title',mainSize:'main-size',mainY:'main-y',upperTitle:'upper-title',upperSize:'upper-size',upperY:'upper-y',subtitle:'subtitle',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',brand:'channel-brand',duration:'duration-badge',year:'year-label',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'})) $(id).value=settings[key];
+  for(const [key,id] of Object.entries({zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',color:'theme-color',mainTitle:'main-title',mainSize:'main-size',mainY:'main-y',upperTitle:'upper-title',upperSize:'upper-size',upperY:'upper-y',subtitle:'subtitle',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',brand:'channel-brand',duration:'duration-badge',year:'year-label',hudLeft1:'hud-left-1',hudLeft2:'hud-left-2',hudLeft3:'hud-left-3',hudRight1:'hud-right-1',hudRight2:'hud-right-2',hudVertical:'hud-vertical',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'})) $(id).value=settings[key];
   $('distressed-type').checked=Boolean(settings.distressed);
 }
 function save() { try { localStorage.setItem(STORAGE,JSON.stringify(settings)); } catch (_) {} }
@@ -99,12 +99,12 @@ function sparkle(x,y,size){
 }
 function drawHud(){
   ctx.save();ctx.fillStyle='rgba(255,255,255,.98)';ctx.shadowColor='#000';ctx.shadowBlur=9;ctx.textAlign='left';ctx.textBaseline='top';ctx.font='800 42px Montserrat,Arial,sans-serif';ctx.fillText(settings.duration||'60:00',58,48);
-  ctx.font='700 18px Montserrat,Arial,sans-serif';ctx.fillText('1 HOUR OF',58,104);ctx.fillText('VIRAL PHONK',58,129);ctx.fillText('MIX PLAYLIST',58,154);ctx.restore();
+  ctx.font='700 18px Montserrat,Arial,sans-serif';ctx.fillText(settings.hudLeft1||'',58,104,700);ctx.fillText(settings.hudLeft2||'',58,129,700);ctx.fillText(settings.hudLeft3||'',58,154,700);ctx.restore();
   globe(58,208);sparkle(58,260,14);
   const rnd=seeded(5512);ctx.save();ctx.fillStyle='rgba(255,255,255,.96)';let y=302;while(y<410){const h=2+rnd()*4.2,w=7+rnd()*17;ctx.fillRect(58-w/2,y,w,h);y+=4+rnd()*4.3;}
-  ctx.translate(83,414);ctx.rotate(-Math.PI/2);ctx.font='700 12px monospace';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('AURA • PHONK • 2026 • PLAYLIST',0,0);ctx.restore();
+  ctx.translate(83,414);ctx.rotate(-Math.PI/2);ctx.font='700 12px monospace';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(settings.hudVertical||'',0,0,430);ctx.restore();
   crosshair(58,1015);
-  ctx.save();ctx.fillStyle='rgba(255,255,255,.98)';ctx.shadowColor='#000';ctx.shadowBlur=9;ctx.textAlign='right';ctx.textBaseline='top';ctx.font='800 42px Montserrat,Arial,sans-serif';ctx.fillText(settings.year||'2026',1862,48);ctx.font='700 18px Montserrat,Arial,sans-serif';ctx.fillText('VIRAL PHONK',1862,104);ctx.fillText('MIX',1862,129);ctx.restore();crosshair(1862,179);
+  ctx.save();ctx.fillStyle='rgba(255,255,255,.98)';ctx.shadowColor='#000';ctx.shadowBlur=9;ctx.textAlign='right';ctx.textBaseline='top';ctx.font='800 42px Montserrat,Arial,sans-serif';ctx.fillText(settings.year||'2026',1862,48);ctx.font='700 18px Montserrat,Arial,sans-serif';ctx.fillText(settings.hudRight1||'',1862,104,700);ctx.fillText(settings.hudRight2||'',1862,129,700);ctx.restore();crosshair(1862,179);
 }
 function drawBrandAndHero(){
   glowText(settings.brand||'majelpi',W/2,62,'800 {size} Cinzel,Georgia,serif','#fff',42,8,W-160,2);
@@ -134,7 +134,7 @@ function updateOutputs(){
   $('glow-intensity-value').textContent=settings.glow+'%';$('grunge-intensity-value').textContent=settings.grunge+'%';$('tint-intensity-value').textContent=settings.tint+'%';$('brightness-value').textContent=settings.brightness+'%';$('contrast-value').textContent=settings.contrast+'%';$('theme-color-value').textContent=settings.color.toUpperCase();
 }
 function bindSettings(){
-  const fields={zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',color:'theme-color',mainTitle:'main-title',mainSize:'main-size',mainY:'main-y',upperTitle:'upper-title',upperSize:'upper-size',upperY:'upper-y',subtitle:'subtitle',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',brand:'channel-brand',duration:'duration-badge',year:'year-label',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'};
+  const fields={zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',color:'theme-color',mainTitle:'main-title',mainSize:'main-size',mainY:'main-y',upperTitle:'upper-title',upperSize:'upper-size',upperY:'upper-y',subtitle:'subtitle',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',brand:'channel-brand',duration:'duration-badge',year:'year-label',hudLeft1:'hud-left-1',hudLeft2:'hud-left-2',hudLeft3:'hud-left-3',hudRight1:'hud-right-1',hudRight2:'hud-right-2',hudVertical:'hud-vertical',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'};
   for(const [key,id] of Object.entries(fields))$(id).addEventListener('input',()=>{const old=settings[key];settings[key]=$(id).type==='range'?Number($(id).value):$(id).value;if(key==='grunge'&&old!==settings[key])borderCanvas=null;if(key==='color')document.querySelectorAll('.color-pill').forEach(node=>node.classList.toggle('active',node.dataset.color.toUpperCase()===settings.color.toUpperCase()));updateOutputs();save();render();});
   $('distressed-type').addEventListener('change',()=>{settings.distressed=$('distressed-type').checked;save();render();});
   document.querySelectorAll('.color-pill').forEach(node=>node.addEventListener('click',()=>{$('theme-color').value=node.dataset.color;settings.color=node.dataset.color;document.querySelectorAll('.color-pill').forEach(item=>item.classList.toggle('active',item===node));updateOutputs();save();render();}));
