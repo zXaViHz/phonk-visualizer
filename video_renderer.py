@@ -38,7 +38,8 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
                  show_timeline_times: bool = True, show_timeline_bar: bool = True,
                  visualizer_mode: str = "phonk", techno_effect: str = "pulse",
                  techno_shake: float = .65, intro_animation: bool = True,
-                 composition_side: str = "right", intro_frames_input: bool = False) -> str:
+                 composition_side: str = "right", intro_frames_input: bool = False,
+                 techno_beat_style: str = "classic") -> str:
     L = render_layout(style, fps, output_height, timeline_width, timeline_offset, composition_side)
     techno = visualizer_mode == "techno"
     reference = style == "youtube"
@@ -61,7 +62,8 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
     loop = f"loop=loop=-1:size=1:start=0,setpts=N/({L.fps}*TB)"
     if techno:
         rest_w, rest_h = round(L.width * 1.025 / 2) * 2, round(L.height * 1.025 / 2) * 2
-        effect_zoom = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105}.get(techno_effect, 1.12)
+        effect_zoom = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.08}.get(techno_effect, 1.12)
+        effect_zoom = 1.025 + (effect_zoom - 1.025) * max(0, techno_shake)
         shake_factor = {"pulse": 1.0, "glitch": 1.45, "dream": .42, "strobe": .8}.get(techno_effect, 1.0)
         peak_w, peak_h = round(L.width * effect_zoom / 2) * 2, round(L.height * effect_zoom / 2) * 2
         shake_px = round(8 * max(0, techno_shake) * shake_factor)
@@ -119,10 +121,11 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
             f"y={L.timer_y - strip_y}:fontsize={L.timer_size}:fontcolor={elapsed_color}"
         )
     if techno:
-        hud_width = max(2, round(L.width * .60 / 2) * 2)
+        bottom_beat = techno_effect == "mix" or techno_beat_style != "classic"
+        hud_width = L.width if bottom_beat else max(2, round(L.width * .60 / 2) * 2)
         hud_height = max(2, round(L.height * .40 / 2) * 2)
         hud_x = (L.width - hud_width) // 2
-        hud_y = round((L.height * .76 - hud_height * .76) / 2) * 2
+        hud_y = L.height - hud_height if bottom_beat else round((L.height * .76 - hud_height * .76) / 2) * 2
         parts += ["[1:a]anull[aout]", "[techsrc]format=yuva420p[techhud]",
                   f"[background][techhud]overlay={hud_x}:{hud_y}:format=yuv420[withwave]"]
     elif alpha_wave:
@@ -214,6 +217,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  techno_color: tuple[int, int, int] = (57, 255, 20),
                  techno_bounce: float = 1.0, techno_sensitivity: float = 1.0,
                  techno_effect: str = "pulse", techno_shake: float = .65,
+                 techno_beat_style: str = "classic",
                  intro_animation: bool = True, composition_side: str = "right",
                  brand: str = "Empire Phonk", subtitle: str = "AURA BOOSTER",
                  heading: str = "AURA", heading_opacity: float = .22,
@@ -243,9 +247,10 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                          720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
                          timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
                          visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side,
-                         intro_frames is not None)
+                         intro_frames is not None, techno_beat_style)
     wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
-    hud_width = max(2, round(L.width * .60 / 2) * 2)
+    bottom_beat = techno_effect == "mix" or techno_beat_style != "classic"
+    hud_width = L.width if bottom_beat else max(2, round(L.width * .60 / 2) * 2)
     hud_height = max(2, round(L.height * .40 / 2) * 2)
     graph_path = work / "render.ffgraph"
     graph_path.write_text(graph, encoding="utf-8")
@@ -285,7 +290,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                                                      hud_width, hud_height, L.width, font,
                                                      techno_text, techno_color, techno_bounce,
                                                      techno_sensitivity, L.fps, work / "spectrum.log",
-                                                     techno_effect, techno_shake)
+                                                     techno_effect, techno_shake, techno_beat_style)
     else:
         writer = lambda pipe: stream_spectrum(pipe, audio, ffmpeg, render_duration,
                                                wave_width, L.wave_h, color, L.fps,

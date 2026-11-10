@@ -1,8 +1,8 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'Empire Phonk',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,title_position_x:0,title_position_y:0,color:'#0066FF',style:'youtube',visualizer_mode:'phonk',composition_side:'right',char_zoom:1.35,intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.30,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
-const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',title_position_x:'title-position-x',title_position_y:'title-position-y',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',char_zoom:'char-zoom',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
+const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'Empire Phonk',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,title_position_x:0,title_position_y:0,color:'#0066FF',style:'youtube',visualizer_mode:'phonk',composition_side:'right',char_zoom:1.35,intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_beat_style:'classic',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.30,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
+const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',title_position_x:'title-position-x',title_position_y:'title-position-y',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',char_zoom:'char-zoom',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_beat_style:'techno-beat-style',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
 const STORAGE_KEY = 'aura-studio-project-v1';
 const TERMINAL = new Set(['completed','failed','cancelled','interrupted']);
 const state = {image:null,audio:[],base:null,cleanCard:null,layout:null,ready:false,uploads:0,activeJob:null,currentAudioId:null,previewKey:null,dirty:true,pendingSeek:0,modeTransitionFrom:null,modeTransitionWaiting:false,modeTransitionStart:0,frameError:false};
@@ -96,8 +96,9 @@ function syncSettings() {
   $('techno-bounce-value').textContent=settings.techno_bounce.toFixed(2)+'×';
   $('techno-shake-value').textContent=settings.techno_shake.toFixed(2)+'×';
   $('techno-sensitivity-value').textContent=settings.techno_sensitivity.toFixed(2)+'×';
-  $('techno-effect-hint').textContent=({pulse:'Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.',glitch:'Ảnh tách màu và quét ngang ngắn theo nhịp.',dream:'Ánh sáng nở mềm, chuyển động chậm và êm hơn.',strobe:'Flash ngắn theo kick, tương phản mạnh hơn.'})[settings.techno_effect];
+  $('techno-effect-hint').textContent=({mix:'Ảnh đầy khung và beat ở đáy như mẫu. Chọn kiểu beat và kéo mức rung; 0 là tắt rung.',pulse:'Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.',glitch:'Ảnh tách màu và quét ngang ngắn theo nhịp.',dream:'Ánh sáng nở mềm, chuyển động chậm và êm hơn.',strobe:'Flash ngắn theo kick, tương phản mạnh hơn.'})[settings.techno_effect];
   const techno=settings.visualizer_mode==='techno';
+  $('techno-text').disabled=settings.techno_effect==='mix'||settings.techno_beat_style!=='classic';
   $('techno-controls').hidden=!techno;$('phonk-controls').hidden=techno;
   if(technoPreset&&state.currentAudioId===null)technoPreset.reset();
   $('format-size').textContent=settings.render_preset==='draft'?'1280 × 720':'1920 × 1080';
@@ -119,6 +120,11 @@ function syncSettings() {
 }
 for(const id of Object.values(FIELD_IDS)) $(id).addEventListener($(id).type==='checkbox'||$(id).tagName==='SELECT'?'change':'input',syncSettings);
 $('techno-effect').addEventListener('change',()=>{
+  if($('techno-effect').value==='mix'){
+    if($('techno-beat-style').value==='classic')$('techno-beat-style').value='blocks';
+    $('show-timeline-times').checked=false;$('show-timeline-bar').checked=false;
+    syncSettings();
+  }
   technoPreset.selectEffect($('techno-effect').value);state.frameError=false;state.dirty=true;
 });
 $('visualizer-mode').addEventListener('change',()=>{
@@ -379,7 +385,7 @@ function drawFrame() {
     if(analyser&&!player.paused){analyser.smoothingTimeConstant=.75;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
     technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
-      effect:settings.techno_effect,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
+      effect:settings.techno_effect,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
       sensitivity:settings.techno_sensitivity});
     drawTimeline(L,settings,elapsed,total);
     drawModeTransition();

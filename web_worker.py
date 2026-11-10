@@ -103,7 +103,8 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             techno_bounce=settings.get("techno_bounce", 1),
             techno_sensitivity=settings.get("techno_sensitivity", 1),
             techno_effect=settings.get("techno_effect", "pulse"),
-            techno_shake=settings.get("techno_shake", .65))
+            techno_shake=settings.get("techno_shake", .65),
+            techno_beat_style=settings.get("techno_beat_style", "classic"))
 
         def render() -> None:
             render_video(base, audio.path, work, job_dir / "video.mp4", find_font(),

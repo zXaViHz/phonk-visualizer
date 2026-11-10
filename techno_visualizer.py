@@ -30,7 +30,8 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                           text: str = "TECHNO MIX", accent: tuple[int, int, int] = (57, 255, 20),
                           bounce: float = 1.0, sensitivity: float = 1.0,
                           fps: int = 30, log: Path | None = None,
-                          effect: str = "pulse", shake: float = .65) -> None:
+                          effect: str = "pulse", shake: float = .65,
+                          beat_style: str = "classic") -> None:
     """Decode one audio hop at a time and emit a transparent, compact HUD frame."""
     import tempfile
 
@@ -124,6 +125,37 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                     pulse *= profile["release"]
                 pulse = max(pulse, min(.5, kick * .65 * bounce))
                 previous_kick = kick
+
+                if effect == "mix" or beat_style != "classic":
+                    # Full-width beat strip leaves the supplied artwork unobscured.
+                    style = "blocks" if beat_style == "classic" else beat_style
+                    # Match the center-out frequency order used by the browser.
+                    raw_bars = np.array([values[min(len(values)-1, round((i/31)**1.7*(len(values)-1)))]
+                                         for i in range(32)])
+                    if frame_index == 0:
+                        bottom_smooth = np.zeros(32, dtype=np.float32)
+                    bottom_smooth = bottom_smooth * .56 + np.clip(raw_bars * sensitivity * 1.4, 0, 1) * .44
+                    frame = Image.new("RGBA", (width, height))
+                    draw = ImageDraw.Draw(frame)
+                    heights = np.maximum(3, np.concatenate((bottom_smooth[::-1], bottom_smooth)) * height * .14)
+                    step, baseline = width / 64, height - 3
+                    if style == "wave":
+                        draw.line([((i+.5)*step, baseline-float(h)) for i, h in enumerate(heights)],
+                                  fill=(*accent, 255), width=3)
+                    else:
+                        for i, extent in enumerate(heights):
+                            x, bar_w = i*step+2, max(2, step-4)
+                            if style == "blocks":
+                                unit = max(5, height*.022)
+                                for row in range(max(1, math.ceil(extent/unit))):
+                                    top = baseline-(row+1)*unit
+                                    draw.rectangle((x, top, x+bar_w, top+unit-3), fill=(*accent, 240))
+                            else:
+                                top = height*.9-extent/2 if style == "mirror" else baseline-extent
+                                draw.rectangle((x, top, x+bar_w, top+extent), fill=(*accent, 240))
+                    frame.putpixel((0, 0), (0, round(pulse * 255), 0, 0))
+                    pipe.write(frame.tobytes())
+                    continue
 
                 frame = Image.new("RGBA", (width, height), (0, 0, 0, 0))
                 draw = ImageDraw.Draw(frame, "RGBA")

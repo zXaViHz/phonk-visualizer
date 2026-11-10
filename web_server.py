@@ -57,7 +57,8 @@ class Settings(BaseModel):
     intro_animation: bool = True
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
     techno_color: str = "#39FF14"
-    techno_effect: Literal["pulse", "glitch", "dream", "strobe"] = "pulse"
+    techno_effect: Literal["pulse", "glitch", "dream", "strobe", "mix"] = "pulse"
+    techno_beat_style: Literal["classic", "bars", "blocks", "wave", "mirror"] = "classic"
     techno_bounce: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
     techno_sensitivity: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
     techno_shake: float = Field(default=.65, ge=0, le=1.5, allow_inf_nan=False)

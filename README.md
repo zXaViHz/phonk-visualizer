@@ -205,6 +205,12 @@ Kiểm thử tài nguyên chỉ tạo fixture riêng trong `.validation/resource
 .\.runtime\python\python.exe -m unittest discover -s tests -p test_resources.py -v
 ```
 
+## Techno Mix
+
+Chọn preset **Techno · Nocturn Dark**, rồi chọn **Techno Mix · ảnh và beat** trong **Kiểu hiệu ứng**. Ảnh chiếm toàn khung, beat nằm ở đáy và không phủ tiêu đề mới.
+
+Mục **Kiểu beat nhạc** có khối nhịp, cột phổ, đường sóng và sóng đối xứng. Kéo **Rung theo beat** từ 0 đến 1.5×; 0 tắt chuyển động ảnh, mức cao tăng zoom và rung. **Lực nảy kick** điều chỉnh phản ứng nhịp; **Độ nhạy sóng** điều chỉnh biên độ beat. Các lựa chọn được lưu theo dự án và dùng cho preview lẫn MP4.
+
 ## Kiểm thử
 
 ```powershell
