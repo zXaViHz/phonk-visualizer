@@ -37,7 +37,7 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             encoder = check_encoder(ffmpeg, encoder="auto")
         work = job_dir / "work"
         work.mkdir(exist_ok=True)
-        mode_techno = settings.get("visualizer_mode", "phonk") == "techno"
+        mode_techno = settings.get("visualizer_mode", "phonk") in {"techno", "techno_mix"}
         color = parse_color(settings.get("techno_color", "#39FF14") if mode_techno else settings["color"])
         status("layout", "Đang dựng ảnh và chữ…" if settings["image_mode"] != "raw" or mode_techno
                else "Đang tách nhân vật và dựng chữ…", .08)
@@ -57,6 +57,8 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
                             subtitle_scale=settings.get("subtitle_scale", 100),
                             title_position_x=settings.get("title_position_x", 0),
                             title_position_y=settings.get("title_position_y", 0),
+                            title_offset_y=settings.get("title_offset_y", 0),
+                            subtitle_offset_y=settings.get("subtitle_offset_y", 0),
                             composition_side=settings.get("composition_side", "right"),
                             char_zoom=settings.get("char_zoom", 1.35),
                             brand=settings.get("title", "Empire Phonk"),
@@ -88,7 +90,7 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             timeline_offset=settings.get("timeline_offset", 0),
             show_timeline_times=settings.get("show_timeline_times", True),
             show_timeline_bar=settings.get("show_timeline_bar", True),
-            visualizer_mode=settings.get("visualizer_mode", "phonk"),
+            visualizer_mode="techno" if mode_techno else "phonk",
             intro_animation=settings.get("intro_animation", True) and settings.get("image_mode") not in {"ready", "clear"},
             composition_side=settings.get("composition_side", "right"),
             brand=settings.get("title", "Empire Phonk"),
@@ -99,10 +101,12 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             subtitle_scale=settings.get("subtitle_scale", 100),
             title_position_x=settings.get("title_position_x", 0),
             title_position_y=settings.get("title_position_y", 0),
+            title_offset_y=settings.get("title_offset_y", 0),
+            subtitle_offset_y=settings.get("subtitle_offset_y", 0),
             techno_text=settings.get("techno_text", "TECHNO MIX"), techno_color=color,
             techno_bounce=settings.get("techno_bounce", 1),
             techno_sensitivity=settings.get("techno_sensitivity", 1),
-            techno_effect=settings.get("techno_effect", "pulse"),
+            techno_effect="mix" if settings.get("visualizer_mode") == "techno_mix" else settings.get("techno_effect", "pulse"),
             techno_shake=settings.get("techno_shake", .65),
             techno_beat_style=settings.get("techno_beat_style", "classic"))
 

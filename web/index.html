@@ -57,11 +57,11 @@
         <section class="design-section">
           <div class="section-heading"><h2><span class="step-number">02</span>Chữ &amp; màu sắc</h2><span class="small-label">TÙY CHỈNH</span></div>
           <label class="field-label" for="visualizer-mode">Preset hiệu ứng</label>
-          <select id="visualizer-mode"><option value="phonk">Phonk · hiệu ứng hiện tại</option><option value="techno">Techno · Nocturn Dark</option></select>
+          <select id="visualizer-mode"><option value="phonk">Phonk · hiệu ứng hiện tại</option><option value="techno">Techno · Nocturn Dark</option><option value="techno_mix">Techno Mix · ảnh và beat</option></select>
           <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuy&#x1EC3;n &#x111;&#x1ED9;ng m&#x1EDF; &#x111;&#x1EA7;u</b><small>Ch&#x1EEF; v&#xE0; b&#x1EA3;ng k&#xED;nh m&#x1EDD; hi&#x1EC7;n d&#x1EA7;n trong 2 gi&#xE2;y &#x111;&#x1EA7;u</small></span></label>
           <div id="techno-controls" class="techno-controls" hidden>
             <label class="field-label" for="techno-effect">Kiểu hiệu ứng</label>
-            <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="mix">Techno Mix · ảnh và beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option></select>
+            <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option></select>
             <label class="field-label" for="techno-beat-style">Kiểu beat nhạc</label>
             <select id="techno-beat-style"><option value="classic">Hai dải neon (Techno Mix dùng khối nhịp)</option><option value="blocks">Khối nhịp · như ảnh mẫu</option><option value="bars">Cột phổ nhạc</option><option value="wave">Đường sóng</option><option value="mirror">Sóng đối xứng</option></select>
             <p class="field-hint">Techno Mix dùng khối nhịp mặc định. Các kiểu ở đáy giữ ảnh rõ, không phủ tiêu đề mới. Rung 0× để tắt chuyển động ảnh.</p>
@@ -90,7 +90,12 @@
             <input class="settings-range" id="subtitle-scale" type="range" min="50" max="150" step="5" value="100" aria-describedby="text-size-hint">
             <label class="field-label range-label" for="title-position-x">Dịch chữ khỏi vị trí mẫu <output id="title-position-x-value">0%</output></label>
             <input class="settings-range" id="title-position-x" type="range" min="-30" max="30" step="1" value="0">
-            <label class="field-label range-label" for="title-position-y">Vị trí chữ lên / xuống <output id="title-position-y-value">0 px</output></label>
+            <label class="field-label range-label" for="title-offset-y">Chữ chính lên / xuống <output id="title-offset-y-value">0 px</output></label>
+            <input class="settings-range" id="title-offset-y" type="range" min="-250" max="250" step="5" value="0">
+            <label class="field-label range-label" for="subtitle-offset-y">Chữ phụ lên / xuống <output id="subtitle-offset-y-value">0 px</output></label>
+            <input class="settings-range" id="subtitle-offset-y" type="range" min="-250" max="250" step="5" value="0">
+            <p class="field-hint">Kéo sang trái để đưa chữ lên, sang phải để đưa chữ xuống. Mỗi dòng chỉnh riêng; 0 px là vị trí gốc.</p>
+            <label class="field-label range-label" for="title-position-y">Dịch cả cụm chữ lên / xuống <output id="title-position-y-value">0 px</output></label>
             <input class="settings-range" id="title-position-y" type="range" min="-150" max="150" step="5" value="0">
             <p id="text-size-hint" class="field-hint">100% là cỡ mặc định. Chỉnh cỡ chữ không đổi độ phân giải, FPS hay số khung hình khi xuất.</p>
           </div>

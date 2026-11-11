@@ -34,3 +34,32 @@ calls.length = 0;
 preset.render(ctx, {width:1920, height:1080}, freq, {}, {effect:'pulse', beatStyle:'classic'});
 assert(calls.some(c => c[0] === 'fillText'), 'Switching back must restore classic title immediately');
 console.log('Preview: four styles, live switching, zero/strong shake passed');
+
+// Exercise the same settings functions used for saving, reloading and export.
+const appSource = fs.readFileSync('web/app.js', 'utf8');
+const elements = new Map();
+const settingsSandbox = {document: {getElementById(id) {
+  if (!elements.has(id)) elements.set(id, {type:'text',value:'',checked:false});
+  return elements.get(id);
+}}, syncSettings() {}};
+vm.createContext(settingsSandbox);
+vm.runInContext(appSource.slice(appSource.indexOf('const $ ='), appSource.indexOf('const STORAGE_KEY')),
+                settingsSandbox);
+vm.runInContext(appSource.slice(appSource.indexOf('function currentSettings()'),
+                               appSource.indexOf('function saveProject()')), settingsSandbox);
+vm.runInContext("applySettings({visualizer_mode:'techno_mix',techno_beat_style:'classic'})", settingsSandbox);
+let saved = vm.runInContext('currentSettings()', settingsSandbox);
+assert.equal(saved.visualizer_mode, 'techno_mix');
+assert.equal(saved.techno_effect, 'mix');
+assert.equal(saved.techno_beat_style, 'blocks');
+vm.runInContext("applySettings({visualizer_mode:'phonk',title_offset_y:-45,subtitle_offset_y:80})", settingsSandbox);
+saved = vm.runInContext('currentSettings()', settingsSandbox);
+assert.equal(Number(saved.title_offset_y), -45);
+assert.equal(Number(saved.subtitle_offset_y), 80);
+vm.runInContext("applySettings({visualizer_mode:'techno',techno_effect:'mix'})", settingsSandbox);
+assert.equal(elements.get('visualizer-mode').value, 'techno_mix', 'Old saved Mix projects must migrate');
+vm.runInContext("applySettings({visualizer_mode:'techno',techno_effect:'pulse'})", settingsSandbox);
+saved = vm.runInContext('currentSettings()', settingsSandbox);
+assert.equal(saved.visualizer_mode, 'techno');
+assert.equal(saved.techno_effect, 'pulse');
+console.log('Separate preset and saved-project migration passed');

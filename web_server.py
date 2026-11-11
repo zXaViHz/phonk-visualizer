@@ -49,9 +49,11 @@ class Settings(BaseModel):
     subtitle_scale: int = Field(default=100, ge=50, le=150)
     title_position_x: int = Field(default=0, ge=-30, le=30)
     title_position_y: int = Field(default=0, ge=-150, le=150)
+    title_offset_y: int = Field(default=0, ge=-250, le=250)
+    subtitle_offset_y: int = Field(default=0, ge=-250, le=250)
     color: str = "#0066FF"
     style: Literal["youtube", "classic"] = "youtube"
-    visualizer_mode: Literal["phonk", "techno"] = "phonk"
+    visualizer_mode: Literal["phonk", "techno", "techno_mix"] = "phonk"
     composition_side: Literal["left", "right", "center"] = "right"
     char_zoom: float = Field(default=1.35, ge=1.0, le=2.0, allow_inf_nan=False)
     intro_animation: bool = True
@@ -280,7 +282,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         with preview_lock:
             if not (work / "temp_base_layout.png").is_file():
                 work.mkdir(exist_ok=True)
-                mode_techno = settings.visualizer_mode == "techno"
+                mode_techno = settings.visualizer_mode in {"techno", "techno_mix"}
                 foreground = None
                 if settings.image_mode == "raw" and not mode_techno:
                     foreground = store.subjects / (payload.image_id + ".png")
@@ -301,6 +303,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              show_timeline_bar=settings.show_timeline_bar and not mode_techno,
                              title_scale=settings.title_scale, subtitle_scale=settings.subtitle_scale,
                              title_position_x=settings.title_position_x, title_position_y=settings.title_position_y,
+                             title_offset_y=settings.title_offset_y, subtitle_offset_y=settings.subtitle_offset_y,
                              composition_side=settings.composition_side,
                              char_zoom=settings.char_zoom, brand=settings.title,
                              full_frame=mode_techno, ready_image=settings.image_mode == "ready" and not mode_techno,

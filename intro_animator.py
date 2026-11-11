@@ -22,7 +22,8 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
                           subtitle_scale: int = 100, show_bar: bool = True,
                           show_times: bool = True, title_position_x: int = 0,
                           title_position_y: int = 0, timeline_width: int = 100,
-                          timeline_offset: int = 0) -> Path | None:
+                          timeline_offset: int = 0, title_offset_y: int = 0,
+                          subtitle_offset_y: int = 0) -> Path | None:
     """Write 60 opaque RGBA card frames; only this card region is animated."""
     if not enabled or not clean_card.is_file():
         return None
@@ -81,9 +82,9 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
         d = ImageDraw.Draw(stack)
         if stack_alpha:
             if brand.strip():
-                d.text((cx, 350 + title_position_y + offset), brand, font=font(round(70 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
+                d.text((cx, 350 + title_position_y + title_offset_y + offset), brand, font=font(round(70 * title_scale / 100)), fill=(*color, stack_alpha), anchor="mm")
             if subtitle.strip():
-                d.text((cx, 465 + title_position_y + offset), subtitle, font=font(round(94 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
+                d.text((cx, 465 + title_position_y + subtitle_offset_y + offset), subtitle, font=font(round(94 * subtitle_scale / 100)), fill=(255, 255, 255, stack_alpha), anchor="mm")
         frame.alpha_composite(stack)
 
         time_p = ease_out((t - .45) / .95)

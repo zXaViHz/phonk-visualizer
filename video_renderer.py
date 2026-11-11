@@ -222,7 +222,8 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  brand: str = "Empire Phonk", subtitle: str = "AURA BOOSTER",
                  heading: str = "AURA", heading_opacity: float = .22,
                  title_scale: int = 100, subtitle_scale: int = 100,
-                 title_position_x: int = 0, title_position_y: int = 0) -> None:
+                 title_position_x: int = 0, title_position_y: int = 0,
+                 title_offset_y: int = 0, subtitle_offset_y: int = 0) -> None:
     if render_preset not in {"balanced", "fast", "draft"}:
         raise ValueError("Unknown render preset: " + render_preset)
     L = render_layout(style, 24 if render_preset == "draft" else 30,
@@ -242,7 +243,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                                          heading_opacity, title_scale, subtitle_scale,
                                          show_timeline_bar, show_timeline_times,
                                          title_position_x, title_position_y,
-                                         timeline_width, timeline_offset)
+                                         timeline_width, timeline_offset, title_offset_y, subtitle_offset_y)
     graph = build_filter(total, color, particles is not None, style, L.fps,
                          720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
                          timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
