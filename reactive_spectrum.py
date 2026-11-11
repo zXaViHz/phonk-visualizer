@@ -18,8 +18,11 @@ BANDS = 48
 class BeatSpectrum:
     """Fast attack, short release, absolute loudness gate and low-end energy."""
 
-    def __init__(self, sample_rate: int = SAMPLE_RATE, fps: int = 30):
+    def __init__(self, sample_rate: int = SAMPLE_RATE, fps: int = 30, transient: bool = True):
         self.sample_rate, self.fps = sample_rate, fps
+        self.transient = transient
+        self.kick_pulse = self.kick_average = self.previous_bass = 0.0
+        self.since_beat = 1.0
         self.window = np.hanning(FFT_SIZE).astype(np.float32)
         self.history = np.zeros(FFT_SIZE, dtype=np.float32)
         self.values = np.zeros(BANDS, dtype=np.float32)
@@ -55,12 +58,27 @@ class BeatSpectrum:
         shape = np.clip(band_energy * 2.4, 0, 1) ** .62
         # Smooth across frequency, not time: peaks stay in their frequency slots.
         shape = np.convolve(np.pad(shape, (2, 2), mode="edge"), [.08, .22, .4, .22, .08], mode="valid")
-        target = np.clip((shape * .72 + kick * .28) * volume * strength, 0, 1)
+        if self.transient:
+            dt = 1 / self.fps
+            self.since_beat += dt
+            self.kick_pulse *= math.exp(-dt / .085)
+            onset = (bass > .015 and self.since_beat > .17
+                     and (bass-self.previous_bass > max(.012, self.kick_average*.12)
+                          or bass > max(.035, self.kick_average*1.45)))
+            if onset:
+                self.kick_pulse = min(1.0, bass * 2.4)
+                self.since_beat = 0
+            self.kick_average += (bass-self.kick_average)*(1-math.exp(-dt/.35))
+            self.previous_bass = bass
+            target = np.clip((shape*(.72+self.kick_pulse*.5)
+                              +kick*(.08+self.kick_pulse*.35))*volume*strength,0,1)
+        else:
+            target = np.clip((shape * .72 + kick * .28) * volume * strength, 0, 1)
         if rms < .002:
             target[:] = 0
-        # Coefficients are calibrated at 30fps; ~one-frame attack, ~100ms release.
+        # Calibrated at 30fps: one-frame attack and a crisp Phonk release.
         attack = 1 - .10 ** (30 / self.fps)
-        release = 1 - .68 ** (30 / self.fps)
+        release = 1 - (.45 if self.transient else .68) ** (30 / self.fps)
         self.values += (target - self.values) * np.where(target > self.values, attack, release)
         self.values[self.values < .0005] = 0
         return self.values.copy()

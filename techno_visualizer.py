@@ -87,7 +87,7 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                   "alpha": .2 + rng.random() * .55}
                  for _ in range(40)]
     smooth_bars = np.zeros(28, dtype=np.float32)
-    spectrum = BeatSpectrum(sample_rate=SAMPLE_RATE, fps=fps)
+    spectrum = BeatSpectrum(sample_rate=SAMPLE_RATE, fps=fps, transient=False)
     previous_kick = pulse = kick_average = 0.0
     bottom_smooth = np.zeros(32, dtype=np.float32)
     last_beat_frame = -fps

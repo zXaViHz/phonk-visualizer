@@ -114,9 +114,9 @@ class BeatTests(unittest.TestCase):
             low, high = root / "low", root / "high"
             low.mkdir(); high.mkdir()
             a = build_layout(source, low, find_font(), (0, 255, 0), overlay_text=True,
-                             style="youtube", title="", subtitle="", heading_opacity=.2)
+                             style="youtube", title="", subtitle="", heading_opacity=.2, composition_side="left")
             b = build_layout(source, high, find_font(), (0, 255, 0), overlay_text=True,
-                             style="youtube", title="", subtitle="", heading_opacity=.78)
+                             style="youtube", title="", subtitle="", heading_opacity=.78, composition_side="left")
             with Image.open(a) as image:
                 dim = np.array(image.convert("RGB"))
             with Image.open(b) as image:
@@ -155,7 +155,7 @@ class EncodedBeatTests(unittest.TestCase):
             sound.writeframes((samples * 32767).astype("<i2").tobytes())
         output = root / "beat-preview.mp4"
         render_video(base, audio, root, output, find_font(), seconds, seconds, (0, 255, 0),
-                     FFMPEG, overwrite=True, style="youtube", render_preset=preset)
+                     FFMPEG, overwrite=True, style="youtube", render_preset=preset, intro_animation=False)
         heights = []
         for label, second in (("quiet", .27), ("medium", 1.27), ("loud", 2.27), ("gap", 2.85)):
             path = root / (label + ".png")
