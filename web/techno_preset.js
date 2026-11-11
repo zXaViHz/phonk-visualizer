@@ -7,6 +7,9 @@ class TechnoVisualizerPreset {
     this.lastBeatTime = 0;
     this.currentEffect = null;
     this.smoothedBars = new Float32Array(28);
+    this.bottomBars = new Float32Array(32);
+    this.kickAverage = 0;
+    this.lastRenderTime = 0;
     this.particles = Array.from({length:40},(_,i)=>this.createParticle(i));
   }
 
@@ -18,11 +21,11 @@ class TechnoVisualizerPreset {
   }
 
   reset() {
-    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=0;this.currentEffect=null;this.smoothedBars.fill(0);
+    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=0;this.currentEffect=null;this.smoothedBars.fill(0);this.bottomBars.fill(0);this.kickAverage=0;this.lastRenderTime=0;
   }
 
   selectEffect(effect) {
-    if(effect!==this.currentEffect){this.currentEffect=effect;this.kickPulse=Math.max(this.kickPulse,.34);}
+    if(effect!==this.currentEffect)this.currentEffect=effect;
   }
 
   render(ctx,canvas,freqData,bgMedia,options={}) {
@@ -36,13 +39,17 @@ class TechnoVisualizerPreset {
     const sensitivity=Math.max(.5,Math.min(2,Number(options.sensitivity)||1));
     const now=performance.now();
     this.selectEffect(effect);
-    let kickEnergy=0;
-    for(let i=1;i<=5;i++)kickEnergy+=Math.pow((freqData?.[i]||0)/255,1.6);
-    kickEnergy/=5;
-    const onset=kickEnergy>.14&&kickEnergy-this.prevKickEnergy>.018&&now-this.lastBeatTime>210;
-    if(onset){this.lastBeatTime=now;this.kickPulse=Math.max(this.kickPulse,Math.min(1,(.48+kickEnergy*1.15)*bounce));}
-    else this.kickPulse*=effect==='dream'?.84:.78;
-    this.kickPulse=Math.max(this.kickPulse,Math.min(.5,kickEnergy*.65*bounce));
+    const dt=this.lastRenderTime?Math.max(.001,Math.min(.1,(now-this.lastRenderTime)/1000)):1/30;
+    this.lastRenderTime=now;
+    let energy=0;
+    for(let i=2;i<=8;i++)energy+=10**(((freqData?.[i]||0)/255*70-100)/10);
+    const kickEnergy=Math.min(1,Math.sqrt(energy)*3);
+    const rise=kickEnergy-this.prevKickEnergy;
+    const onset=kickEnergy>.025&&now-this.lastBeatTime>170&&
+      (rise>Math.max(.025,this.kickAverage*.12)||kickEnergy>Math.max(.06,this.kickAverage*1.45));
+    this.kickPulse*=Math.exp(-dt/(effect==='dream'?.16:.095));
+    if(onset){this.lastBeatTime=now;this.kickPulse=Math.min(1,(.65+kickEnergy*.8)*bounce);}
+    this.kickAverage+=(kickEnergy-this.kickAverage)*(1-Math.exp(-dt/.35));
     this.prevKickEnergy=kickEnergy;
     const shake=Math.max(0,Number(options.shakeIntensity??.65));
     const motion=this.kickPulse*shake*profile.shake;
@@ -50,8 +57,8 @@ class TechnoVisualizerPreset {
 
     ctx.save();ctx.clearRect(0,0,width,height);
     if(bgMedia){
-      const scale=1.025+this.kickPulse*(mix?.055:profile.zoom)*shake;
-      const shakeX=Math.sin(now*.047)*motion*18,shakeY=Math.cos(now*.061)*motion*10;
+      const scale=1.025+this.kickPulse*(mix?.10:profile.zoom)*shake;
+      const shakeX=Math.sin(now*.047)*motion*(mix?26:18),shakeY=Math.cos(now*.061)*motion*(mix?16:10);
       const tilt=Math.sin(now*.035)*motion*.006;
       ctx.save();ctx.translate(width/2+shakeX,height/2+shakeY);ctx.rotate(tilt);ctx.scale(scale,scale);
       const tonal=effect==='dream'?'hue-rotate(18deg) saturate(145%)':effect==='glitch'?'hue-rotate(5deg) saturate(135%)':'';
@@ -70,7 +77,7 @@ class TechnoVisualizerPreset {
 
     const beatStyle=options.beatStyle||'classic';
     if(mix||beatStyle!=='classic'){
-      this.drawBottomBeat(ctx,width,height,freqData,beatStyle==='classic'?'blocks':beatStyle,accent,sensitivity);
+      this.drawBottomBeat(ctx,width,height,freqData,beatStyle==='classic'?'blocks':beatStyle,accent,sensitivity,dt);
       ctx.restore();return;
     }
     ctx.save();
@@ -118,18 +125,17 @@ class TechnoVisualizerPreset {
     ctx.restore();ctx.restore();
   }
 
-  drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity) {
-    const count=64,step=width/count,maxHeight=height*.056,base=height-3;
+  drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt=1/30) {
+    const count=64,step=width/count,maxHeight=height*.10,base=height-3;
     const amplitudes=[];
     for(let i=0;i<32;i++){
       const bin=2+Math.round(Math.pow(i/31,1.7)*Math.max(1,(freqData?.length||2)-3));
-      const raw=Math.min(1,(freqData?.[bin]||0)/255*sensitivity*1.4);
-      const index=Math.min(27,Math.round(i*27/31));
-      const previous=this.smoothedBars[index];
-      const value=previous*.56+raw*.44;
-      amplitudes.push(value);
+      const raw=Math.min(1,Math.max(0,((freqData?.[bin]||0)/255-.32)/.68)*sensitivity);
+      const target=Math.min(1,raw**1.45*(.30+this.kickPulse*1.1)+this.kickPulse*.12);
+      const previous=this.bottomBars[i],coefficient=1-(target>previous?.1:.45)**(dt*30);
+      this.bottomBars[i]=previous+(target-previous)*coefficient;
+      amplitudes.push(this.bottomBars[i]);
     }
-    for(let i=0;i<28;i++)this.smoothedBars[i]=amplitudes[Math.round(i*31/27)];
     const heights=Array.from({length:count},(_,i)=>Math.max(3,amplitudes[i<32?31-i:i-32]*maxHeight));
     ctx.save();ctx.fillStyle=accent;ctx.strokeStyle=accent;ctx.lineWidth=3;ctx.shadowColor=accent;ctx.shadowBlur=8;
     if(style==='wave'){
@@ -141,7 +147,7 @@ class TechnoVisualizerPreset {
           const unit=Math.max(5,height*.0088),rows=Math.max(1,Math.ceil(h/unit));
           for(let j=0;j<rows;j++)ctx.fillRect(x,base-(j+1)*unit,w,unit-3);
         }else if(style==='mirror'){
-          ctx.fillRect(x,height*.96-h/2,w,h);
+          ctx.fillRect(x,height*.94-h/2,w,h);
         }else ctx.fillRect(x,base-h,w,h);
       });
     }

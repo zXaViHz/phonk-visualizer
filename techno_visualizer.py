@@ -88,7 +88,8 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                  for _ in range(40)]
     smooth_bars = np.zeros(28, dtype=np.float32)
     spectrum = BeatSpectrum(sample_rate=SAMPLE_RATE, fps=fps)
-    previous_kick = pulse = 0.0
+    previous_kick = pulse = kick_average = 0.0
+    bottom_smooth = np.zeros(32, dtype=np.float32)
     last_beat_frame = -fps
     frame_count = math.ceil(duration * fps)
     position = 0
@@ -114,16 +115,18 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 position = next_position
 
                 magnitudes = np.abs(np.fft.rfft(spectrum.history * spectrum.window)) * spectrum.window_scale
-                db = 20 * np.log10(magnitudes + 1e-7)
-                freq_data = np.clip((db + 100) / 70, 0, 1)
-                kick = float(np.mean(freq_data[1:6] ** 1.6))
-                if (kick > .14 and kick - previous_kick > .018
-                        and frame_index - last_beat_frame > round(fps * .21)):
+                # Linear bass energy preserves kick transients even in loud,
+                # compressed masters where log-frequency values saturate.
+                kick = min(1.0, float(np.sqrt(np.sum(magnitudes[2:9] ** 2))) * 3)
+                rise = kick - previous_kick
+                onset = (kick > .025 and frame_index-last_beat_frame > fps*.17
+                         and (rise > max(.025, kick_average*.12)
+                              or kick > max(.06, kick_average*1.45)))
+                pulse *= math.exp(-1/(fps*(.16 if effect == "dream" else .095)))
+                if onset:
                     last_beat_frame = frame_index
-                    pulse = max(pulse, min(1.0, (.48 + kick * 1.15) * bounce))
-                else:
-                    pulse *= profile["release"]
-                pulse = max(pulse, min(.5, kick * .65 * bounce))
+                    pulse = min(1.0, (.65 + kick * .8) * bounce)
+                kick_average += (kick-kick_average)*(1-math.exp(-1/(fps*.35)))
                 previous_kick = kick
 
                 if effect == "mix" or beat_style != "classic":
@@ -132,12 +135,13 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                     # Match the center-out frequency order used by the browser.
                     raw_bars = np.array([values[min(len(values)-1, round((i/31)**1.7*(len(values)-1)))]
                                          for i in range(32)])
-                    if frame_index == 0:
-                        bottom_smooth = np.zeros(32, dtype=np.float32)
-                    bottom_smooth = bottom_smooth * .56 + np.clip(raw_bars * sensitivity * 1.4, 0, 1) * .44
+                    raw_bars = np.clip(raw_bars*sensitivity,0,1)
+                    target = np.clip(raw_bars**1.45*(.30+pulse*1.1)+pulse*.12,0,1)
+                    coefficients = 1-np.where(target>bottom_smooth,.1,.45)**(30/fps)
+                    bottom_smooth += (target-bottom_smooth)*coefficients
                     frame = Image.new("RGBA", (width, height))
                     draw = ImageDraw.Draw(frame)
-                    heights = np.maximum(3, np.concatenate((bottom_smooth[::-1], bottom_smooth)) * height * .14)
+                    heights = np.maximum(3, np.concatenate((bottom_smooth[::-1], bottom_smooth)) * height * .25)
                     step, baseline = width / 64, height - 3
                     if style == "wave":
                         draw.line([((i+.5)*step, baseline-float(h)) for i, h in enumerate(heights)],
@@ -151,7 +155,7 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                                     top = baseline-(row+1)*unit
                                     draw.rectangle((x, top, x+bar_w, top+unit-3), fill=(*accent, 240))
                             else:
-                                top = height*.9-extent/2 if style == "mirror" else baseline-extent
+                                top = height*.85-extent/2 if style == "mirror" else baseline-extent
                                 draw.rectangle((x, top, x+bar_w, top+extent), fill=(*accent, 240))
                     frame.putpixel((0, 0), (0, round(pulse * 255), 0, 0))
                     pipe.write(frame.tobytes())

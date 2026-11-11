@@ -11,7 +11,7 @@ const ctx = new Proxy({}, {get: (target, key) => {
   if (key === 'createLinearGradient') return () => ({addColorStop(){}});
   return (...args) => calls.push([key, ...args]);
 }, set: (target, key, value) => {target[key] = value; return true;}});
-const freq = new Uint8Array(1024).fill(120);
+const freq = new Uint8Array(1024).fill(224);
 const signatures = new Set();
 for (const style of ['blocks', 'bars', 'wave', 'mirror']) {
   calls.length = 0;
@@ -63,3 +63,19 @@ saved = vm.runInContext('currentSettings()', settingsSandbox);
 assert.equal(saved.visualizer_mode, 'techno');
 assert.equal(saved.techno_effect, 'pulse');
 console.log('Separate preset and saved-project migration passed');
+
+preset.reset();
+const peaks=[],rests=[];
+for(let frame=0;frame<90;frame++){
+  now=5000+frame*1000/30;
+  const beat=frame%15<2;
+  const audio=new Uint8Array(1024).fill(beat?235:90);
+  for(let bin=2;bin<=8;bin++)audio[bin]=beat?250:0;
+  preset.render(ctx,{width:1920,height:1080},audio,{},
+                {effect:'mix',beatStyle:'blocks',shakeIntensity:1});
+  if(frame%15===0)peaks.push(preset.kickPulse);
+  if(frame%15===12)rests.push(preset.kickPulse);
+}
+assert(peaks.every(value=>value>.6));
+assert(rests.every(value=>value<.15));
+console.log('Preview: six kick pulses pop and release between beats');

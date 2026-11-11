@@ -62,11 +62,11 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
     loop = f"loop=loop=-1:size=1:start=0,setpts=N/({L.fps}*TB)"
     if techno:
         rest_w, rest_h = round(L.width * 1.025 / 2) * 2, round(L.height * 1.025 / 2) * 2
-        effect_zoom = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.08}.get(techno_effect, 1.12)
+        effect_zoom = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.125}.get(techno_effect, 1.12)
         effect_zoom = 1.025 + (effect_zoom - 1.025) * max(0, techno_shake)
         shake_factor = {"pulse": 1.0, "glitch": 1.45, "dream": .42, "strobe": .8}.get(techno_effect, 1.0)
         peak_w, peak_h = round(L.width * effect_zoom / 2) * 2, round(L.height * effect_zoom / 2) * 2
-        shake_px = round(8 * max(0, techno_shake) * shake_factor)
+        shake_px = round((18 if techno_effect == "mix" else 8) * max(0, techno_shake) * shake_factor)
         parts = [base + ",split[reststill][peakstill]",
                  f"[reststill]scale={rest_w}:{rest_h}:flags=lanczos,crop={L.width}:{L.height}:(iw-ow)/2:(ih-oh)/2,"
                  f"eq=brightness=0:contrast=1.04,{loop}[restbg]",

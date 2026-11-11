@@ -395,7 +395,7 @@ function drawFrame() {
   const L=state.layout, settings=currentSettings(), color=settings.color,
     total=totalDuration(), elapsed=Math.min(mixElapsed(),total),ratio=total?Math.min(1,elapsed/total):0;
   if(settings.visualizer_mode!=='phonk') {
-    if(analyser&&!player.paused){analyser.smoothingTimeConstant=.75;analyser.getByteFrequencyData(technoFrequencyBytes);}
+    if(analyser&&!player.paused){analyser.smoothingTimeConstant=.12;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
     technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
       effect:settings.techno_effect,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
