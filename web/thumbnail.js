@@ -3,14 +3,14 @@
 const $ = id => document.getElementById(id);
 const W = 1920, H = 1080, STORAGE = 'aura-thumbnail-project-v1';
 const canvas = $('thumbnail-canvas'), ctx = canvas.getContext('2d');
-const defaults = {zoom:1,panX:0,panY:0,color:'#FF0022',mainTitle:'AURA',mainSize:155,mainY:865,upperTitle:'',upperSize:54,upperY:765,subtitle:'1 HOUR OF AURA SONGS 2026',subtitleSize:30,subtitleY:955,brand:'majelpi',duration:'60:00',year:'2026',hudLeft1:'1 HOUR OF',hudLeft2:'VIRAL PHONK',hudLeft3:'MIX PLAYLIST',hudRight1:'VIRAL PHONK',hudRight2:'MIX',hudVertical:'AURA • PHONK • 2026 • PLAYLIST',glow:72,grunge:62,tint:15,brightness:100,contrast:118,distressed:true};
+const defaults = {zoom:1,panX:0,panY:0,color:'#FF0022',noText:false,mainTitle:'AURA',mainSize:155,mainY:865,upperTitle:'',upperSize:54,upperY:765,subtitle:'1 HOUR OF AURA SONGS 2026',subtitleSize:30,subtitleY:955,brand:'majelpi',duration:'60:00',year:'2026',hudLeft1:'1 HOUR OF',hudLeft2:'VIRAL PHONK',hudLeft3:'MIX PLAYLIST',hudRight1:'VIRAL PHONK',hudRight2:'MIX',hudVertical:'AURA • PHONK • 2026 • PLAYLIST',glow:72,grunge:62,tint:15,brightness:100,contrast:118,distressed:true};
 let settings = {...defaults}, sourceImage = null, sourceUrl = null, borderCanvas = null, borderIntensity = -1;
 
 function readSaved() {
   try { settings={...defaults,...JSON.parse(localStorage.getItem(STORAGE)||'{}')}; }
   catch (_) { settings={...defaults}; }
   for(const [key,id] of Object.entries({zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',color:'theme-color',mainTitle:'main-title',mainSize:'main-size',mainY:'main-y',upperTitle:'upper-title',upperSize:'upper-size',upperY:'upper-y',subtitle:'subtitle',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',brand:'channel-brand',duration:'duration-badge',year:'year-label',hudLeft1:'hud-left-1',hudLeft2:'hud-left-2',hudLeft3:'hud-left-3',hudRight1:'hud-right-1',hudRight2:'hud-right-2',hudVertical:'hud-vertical',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'})) $(id).value=settings[key];
-  $('distressed-type').checked=Boolean(settings.distressed);
+  $('distressed-type').checked=Boolean(settings.distressed);$('no-text').checked=Boolean(settings.noText);
 }
 function save() { try { localStorage.setItem(STORAGE,JSON.stringify(settings)); } catch (_) {} }
 function rgb(hex) { const n=parseInt(hex.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255]; }
@@ -124,7 +124,7 @@ function drawBrandAndHero(){
 function render(){
   ctx.clearRect(0,0,W,H);
   if(!sourceImage){const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#11161a');g.addColorStop(1,'#07090b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);return;}
-  drawCover();drawVignette();drawBorder();drawHud();drawBrandAndHero();
+  drawCover();if(!settings.noText){drawVignette();drawBorder();drawHud();drawBrandAndHero();}
 }
 function updateOutputs(){
   const rangeIds={zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',mainSize:'main-size',mainY:'main-y',upperSize:'upper-size',upperY:'upper-y',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'};
@@ -137,6 +137,7 @@ function bindSettings(){
   const fields={zoom:'image-zoom',panX:'image-pan-x',panY:'image-pan-y',color:'theme-color',mainTitle:'main-title',mainSize:'main-size',mainY:'main-y',upperTitle:'upper-title',upperSize:'upper-size',upperY:'upper-y',subtitle:'subtitle',subtitleSize:'subtitle-size',subtitleY:'subtitle-y',brand:'channel-brand',duration:'duration-badge',year:'year-label',hudLeft1:'hud-left-1',hudLeft2:'hud-left-2',hudLeft3:'hud-left-3',hudRight1:'hud-right-1',hudRight2:'hud-right-2',hudVertical:'hud-vertical',glow:'glow-intensity',grunge:'grunge-intensity',tint:'tint-intensity',brightness:'brightness',contrast:'contrast'};
   for(const [key,id] of Object.entries(fields))$(id).addEventListener('input',()=>{const old=settings[key];settings[key]=$(id).type==='range'?Number($(id).value):$(id).value;if(key==='grunge'&&old!==settings[key])borderCanvas=null;if(key==='color')document.querySelectorAll('.color-pill').forEach(node=>node.classList.toggle('active',node.dataset.color.toUpperCase()===settings.color.toUpperCase()));updateOutputs();save();render();});
   $('distressed-type').addEventListener('change',()=>{settings.distressed=$('distressed-type').checked;save();render();});
+  $('no-text').addEventListener('change',()=>{settings.noText=$('no-text').checked;save();render();setStatus(settings.noText?'Đang giữ ảnh thumbnail, đã ẩn toàn bộ chữ và HUD.':'Đã bật lại chữ và HUD.');});
   document.querySelectorAll('.color-pill').forEach(node=>node.addEventListener('click',()=>{$('theme-color').value=node.dataset.color;settings.color=node.dataset.color;document.querySelectorAll('.color-pill').forEach(item=>item.classList.toggle('active',item===node));updateOutputs();save();render();}));
 }
 async function useImage(file){
@@ -151,7 +152,7 @@ async function useImage(file){
 function setStatus(message,error=false){const node=$('action-status');node.textContent=message;node.classList.toggle('error',error);}
 function canvasBlob(){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Không tạo được ảnh PNG.')),'image/png'));}
 async function downloadPng(){
-  try{const blob=await canvasBlob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=(settings.mainTitle||'Aura-Thumbnail').trim().replace(/[^\p{L}\p{N}-]+/gu,'-').replace(/^-|-$/g,'')+'-1920x1080.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);setStatus('Đã tải PNG 1920 × 1080 xuống máy.');}
+  try{const blob=await canvasBlob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;const base=(settings.noText?'Thumbnail-anh-goc':(settings.mainTitle||'Aura-Thumbnail')).trim().replace(/[^\p{L}\p{N}-]+/gu,'-').replace(/^-|-$/g,'');link.download=base+'-1920x1080.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);setStatus(settings.noText?'Đã tải PNG chỉ có ảnh thumbnail, không chữ.':'Đã tải PNG 1920 × 1080 xuống máy.');}
   catch(error){setStatus(error.message,true);}
 }
 async function sendToVideo(){
