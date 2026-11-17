@@ -1,16 +1,60 @@
 'use strict';
 
+const getVeedCore = () =>
+  (typeof VeedStylesCore !== 'undefined' && VeedStylesCore) ||
+  (typeof window !== 'undefined' && window.VeedStylesCore) ||
+  (typeof globalThis !== 'undefined' && globalThis.VeedStylesCore) ||
+  null;
+const getVeedBars = () =>
+  (typeof VeedBarsStyles !== 'undefined' && VeedBarsStyles) ||
+  (typeof window !== 'undefined' && window.VeedBarsStyles) ||
+  (typeof globalThis !== 'undefined' && globalThis.VeedBarsStyles) ||
+  null;
+const getVeedWave = () =>
+  (typeof VeedWaveStyles !== 'undefined' && VeedWaveStyles) ||
+  (typeof window !== 'undefined' && window.VeedWaveStyles) ||
+  (typeof globalThis !== 'undefined' && globalThis.VeedWaveStyles) ||
+  null;
+
 class TechnoVisualizerPreset {
   constructor() {
     this.kickPulse = 0;
     this.prevKickEnergy = 0;
-    this.lastBeatTime = 0;
+    this.lastBeatTime = -1000;
+    this.mixSpectrum = null;
     this.currentEffect = null;
     this.smoothedBars = new Float32Array(28);
     this.bottomBars = new Float32Array(32);
+    this.veedBuffers = this.createVeedBuffers();
+    this.veedBars = this.veedBuffers.smoothed;
+    this.frameCount = 0;
+    this.lastBeatStyle = null;
     this.kickAverage = 0;
-    this.lastRenderTime = 0;
+    this.lastRenderTime = null;
     this.particles = Array.from({length:40},(_,i)=>this.createParticle(i));
+  }
+
+  createVeedBuffers() {
+    const core = getVeedCore();
+    if (core && typeof core.createVeedBuffers === 'function') return core.createVeedBuffers();
+    return {smoothed: new Float32Array(96), peaks: new Float32Array(96), history: [], phase: 0};
+  }
+
+  hasActiveTail() {
+    if (this.kickPulse > 0.0005) return true;
+    for (let i = 0; i < this.bottomBars.length; i++) if (this.bottomBars[i] > 0.0005) return true;
+    for (let i = 0; i < this.smoothedBars.length; i++) if (this.smoothedBars[i] > 0.0005) return true;
+    const b = this.veedBuffers;
+    if (b) {
+      if (b.smoothed) for (let i = 0; i < b.smoothed.length; i++) if (b.smoothed[i] > 0.0005) return true;
+      if (b.peaks) for (let i = 0; i < b.peaks.length; i++) if (b.peaks[i] > 0.0005) return true;
+      if (b.history && b.history.length) {
+        for (const frame of b.history) {
+          if (frame) for (let i = 0; i < frame.length; i++) if (frame[i] > 0.0005) return true;
+        }
+      }
+    }
+    return false;
   }
 
   createParticle(index) {
@@ -21,7 +65,30 @@ class TechnoVisualizerPreset {
   }
 
   reset() {
-    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=0;this.currentEffect=null;this.smoothedBars.fill(0);this.bottomBars.fill(0);this.kickAverage=0;this.lastRenderTime=0;
+    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=-1000;this.currentEffect=null;this.smoothedBars.fill(0);this.bottomBars.fill(0);this.veedBuffers=this.createVeedBuffers();this.veedBars=this.veedBuffers.smoothed;this.frameCount=0;this.lastBeatStyle=null;this.kickAverage=0;this.lastRenderTime=null;this.mixSpectrum?.reset();
+  }
+
+  resolveValues48(freqData, bandValues) {
+    if (bandValues) return bandValues;
+    const out = new Float32Array(48);
+    if (!freqData || !freqData.length) return out;
+    const maxBin = Math.max(1, freqData.length - 4);
+    for (let i = 0; i < 48; i++) {
+      const bin = 2 + Math.round(Math.pow(i / 47, 1.55) * maxBin);
+      out[i] = Math.max(0, ((freqData[bin] || 0) / 255 - 0.20) / 0.80);
+    }
+    return out;
+  }
+
+  estimateRmsFromFreq(freqData) {
+    if (!freqData || !freqData.length) return 0;
+    let sum = 0;
+    const n = Math.min(256, freqData.length);
+    for (let i = 0; i < n; i++) {
+      const v = (freqData[i] || 0) / 255;
+      sum += v * v;
+    }
+    return Math.sqrt(sum / n);
   }
 
   selectEffect(effect) {
@@ -37,12 +104,19 @@ class TechnoVisualizerPreset {
     const tint=(amount)=>`rgb(${channels.map(value=>Math.round(value+(255-value)*amount)).join(',')})`;
     const bounce=Math.max(.5,Math.min(2,Number(options.bounceIntensity)||1));
     const sensitivity=Math.max(.5,Math.min(2,Number(options.sensitivity)||1));
-    const now=performance.now();
+    const fps=Math.max(1,Number(options.fps)||30);
+    const deterministic=!options.live&&options.elapsed!==undefined;
+    const frameIndex=options.frameIndex!==undefined?Math.max(0,Math.trunc(options.frameIndex)):(deterministic?Math.max(0,Math.floor(options.elapsed*fps+1e-7)):this.frameCount);
+    // In live playback, use performance.now() so every animation frame syncs with
+    // audio output instead of the 150-250ms stepping jitter of HTMLMediaElement.currentTime.
+    const now=(options.live||options.elapsed===undefined)?performance.now():frameIndex*1000/fps;
+    if(this.lastRenderTime!==null&&now<this.lastRenderTime)this.reset();
     this.selectEffect(effect);
-    const dt=this.lastRenderTime?Math.max(.001,Math.min(.1,(now-this.lastRenderTime)/1000)):1/30;
+    const dt=this.lastRenderTime!==null?Math.max(.001,Math.min(.1,(now-this.lastRenderTime)/1000)):1/fps;
     this.lastRenderTime=now;
+    this.frameCount=(options.live||options.elapsed===undefined)?this.frameCount+1:frameIndex+1;
     let energy=0;
-    for(let i=2;i<=8;i++)energy+=10**(((freqData?.[i]||0)/255*70-100)/10);
+    for(let i=2;i<=8;i++)energy+=options.analysis?(options.analysis.magnitudes[i]||0)**2:10**(((freqData?.[i]||0)/255*70-100)/10);
     const kickEnergy=Math.min(1,Math.sqrt(energy)*3);
     const rise=kickEnergy-this.prevKickEnergy;
     const onset=kickEnergy>.025&&now-this.lastBeatTime>170&&
@@ -54,9 +128,26 @@ class TechnoVisualizerPreset {
     const shake=Math.max(0,Number(options.shakeIntensity??.65));
     const motion=this.kickPulse*shake*profile.shake;
     const mix=effect==='mix';
+    const beatStyle=options.beatStyle||'classic';
+    const bottomBeat=mix||beatStyle!=='classic';
+    let bandValues=null;
+    if(bottomBeat&&options.analysis){
+      if(!this.mixSpectrum)this.mixSpectrum=new AuraSpectrum(options.analysis.sampleRate,fps,false);
+      this.mixSpectrum.fps=fps;
+      bandValues=this.mixSpectrum.update(options.analysis.magnitudes,options.analysis.rms,1);
+    }
 
     ctx.save();ctx.clearRect(0,0,width,height);
-    if(bgMedia){
+    if(options.layers){
+      // The layers are generated using the exporter's own FFmpeg color and
+      // scaling filters. No extra CSS saturation, tilt or unrelated clock.
+      ctx.drawImage(options.layers.rest,0,0,width,height);
+      const peak=options.layers.peak,seconds=now/1000,offset=options.layers.shake_px;
+      const x=Math.max(0,Math.min(peak.width-width,Math.trunc((peak.width-width)/2+offset*Math.sin(seconds*37))));
+      const y=Math.max(0,Math.min(peak.height-height,Math.trunc((peak.height-height)/2+offset*Math.sin(seconds*43))));
+      ctx.save();ctx.globalAlpha=Math.round(this.kickPulse*255)/255;
+      ctx.drawImage(peak,x,y,width,height,0,0,width,height);ctx.restore();
+    }else if(bgMedia){
       const scale=1.025+this.kickPulse*(mix?.10:profile.zoom)*shake;
       const shakeX=Math.sin(now*.047)*motion*(mix?26:18),shakeY=Math.cos(now*.061)*motion*(mix?16:10);
       const tilt=Math.sin(now*.035)*motion*.006;
@@ -75,9 +166,55 @@ class TechnoVisualizerPreset {
       }
     }else{ctx.fillStyle='#050a05';ctx.fillRect(0,0,width,height);}
 
-    const beatStyle=options.beatStyle||'classic';
-    if(mix||beatStyle!=='classic'){
-      this.drawBottomBeat(ctx,width,height,freqData,beatStyle==='classic'?'blocks':beatStyle,accent,sensitivity,dt);
+    if(bottomBeat){
+      const core=getVeedCore();
+      const rawStyle=beatStyle==='classic'?'blocks':beatStyle;
+      const style=core?core.normalizeBeatStyle(rawStyle,effect):(rawStyle==='veed_bars'?'veed_formation_thin_aligned':rawStyle);
+      const isVeed=core?core.isVeedStyle(style):style.startsWith('veed_');
+      if(isVeed&&core){
+        if(this.lastBeatStyle!==style){
+          this.veedBuffers=this.createVeedBuffers();
+          this.veedBars=this.veedBuffers.smoothed;
+          this.lastBeatStyle=style;
+        }
+        const values48=this.resolveValues48(freqData,bandValues);
+        const rms=options.analysis?options.analysis.rms:this.estimateRmsFromFreq(freqData);
+        const geom=core.overlayGeometryForStyle(style,width,height);
+        const hudRect={x:geom.hudX,y:geom.hudY,w:geom.hudW,h:geom.hudH};
+        const palette=core.deriveVeedPalette(accent);
+        const frameState={
+          values48,
+          kickPulse:this.kickPulse,
+          rms,
+          bounce,
+          sensitivity,
+          accentHex:accent,
+          palette,
+          width,
+          height,
+          hudRect,
+          frameIndex,
+          fps,
+          dt,
+          buffers:this.veedBuffers,
+        };
+        ctx.save();
+        ctx.shadowBlur=0;
+        const barsMod=getVeedBars();
+        const waveMod=getVeedWave();
+        if(barsMod&&typeof barsMod.renderVeedBarStyle==='function'&&core.VEED_BAR_STYLE_IDS.includes(style)){
+          barsMod.renderVeedBarStyle(ctx,style,frameState);
+        }else if(waveMod&&typeof waveMod.renderVeedWaveStyle==='function'&&core.VEED_WAVE_STYLE_IDS.includes(style)){
+          waveMod.renderVeedWaveStyle(ctx,style,frameState);
+        }else{
+          core.renderVeedStyle(ctx,style,frameState);
+        }
+        ctx.restore();
+        ctx.restore();
+        return;
+      }
+      this.lastBeatStyle=style;
+      this.drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt,bandValues,bounce,fps);
       ctx.restore();return;
     }
     ctx.save();
@@ -125,30 +262,63 @@ class TechnoVisualizerPreset {
     ctx.restore();ctx.restore();
   }
 
-  drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt=1/30) {
-    const count=64,step=width/count,maxHeight=height*.10,base=height-3;
+  drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt=1/30,bandValues=null,bounce=1,fps=30) {
+    const isMirror=style==='mirror';
+    const resScale=height<=120?1:height/1080;
+    const count=64,step=width/count,maxHeight=height*(height<=120?.25:.10),base=height-(height<=120?3:Math.max(2,Math.round(3*resScale)));
     const amplitudes=[];
+    const BAND_INDICES=[2,2,3,4,5,6,7,8,9,10,12,13,14,16,17,19,20,22,24,25,27,29,30,32,34,36,37,39,41,43,45,47];
     for(let i=0;i<32;i++){
-      const bin=2+Math.round(Math.pow(i/31,1.7)*Math.max(1,(freqData?.length||2)-3));
-      const raw=Math.min(1,Math.max(0,((freqData?.[bin]||0)/255-.32)/.68)*sensitivity);
-      const target=Math.min(1,raw**1.45*(.30+this.kickPulse*1.1)+this.kickPulse*.12);
-      const previous=this.bottomBars[i],coefficient=1-(target>previous?.1:.45)**(dt*30);
+      const bin=2+Math.round(Math.pow(i/31,1.35)*Math.max(1,(freqData?.length||2)-3));
+      const raw=bandValues?Math.min(1,bandValues[BAND_INDICES[i]]*sensitivity):Math.min(1,Math.max(0,((freqData?.[bin]||0)/255-.25)/.75)*sensitivity);
+      const perceptual=Math.pow(Math.max(0,Math.min(1,raw)),isMirror?1.12:0.95);
+      const centerCurve=Math.cos(i/31*Math.PI*0.5)*(1.0-(isMirror?0.35:0.25)*(i/31));
+      const beatMult=(isMirror?0.28:0.30)+this.kickPulse*(0.50*centerCurve+0.10)*bounce;
+      const transientKick=this.kickPulse*((isMirror?0.12:0.15)*centerCurve*bounce);
+      const val=perceptual*beatMult+transientKick;
+      const knee=0.75;
+      const excess=Math.max(0,val-knee);
+      const denom=0.35+0.25*bounce;
+      const target=Math.min(1,Math.max(0,val>knee?knee+(1-knee)*Math.tanh(excess/denom):val));
+      const previous=this.bottomBars[i];
+      const attackFactor=0.03;
+      const decayFactor=isMirror?0.68:0.58;
+      const coefficient=1-Math.pow(target>previous?attackFactor:decayFactor,dt*30);
       this.bottomBars[i]=previous+(target-previous)*coefficient;
+      if(this.bottomBars[i]<0.0005)this.bottomBars[i]=0;
       amplitudes.push(this.bottomBars[i]);
     }
     const heights=Array.from({length:count},(_,i)=>Math.max(3,amplitudes[i<32?31-i:i-32]*maxHeight));
-    ctx.save();ctx.fillStyle=accent;ctx.strokeStyle=accent;ctx.lineWidth=3;ctx.shadowColor=accent;ctx.shadowBlur=8;
+    const lineW=height<=120?3:Math.max(1,Math.round(3*resScale));
+    const gap=height<=120?3:Math.max(1,Math.round(3*resScale));
+    const margin=Math.max(1,Math.round(2*width/1920));
+    ctx.save();ctx.fillStyle=accent;ctx.strokeStyle=accent;ctx.lineWidth=lineW;ctx.shadowColor=accent;ctx.shadowBlur=0;
+    if(style!=='wave')ctx.globalAlpha=240/255;
     if(style==='wave'){
       ctx.beginPath();heights.forEach((h,i)=>{const x=(i+.5)*step,y=base-h;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
     }else{
+      const rectangle=(x,y,w,h,r=0)=>{
+        if(r>0&&ctx.roundRect){
+          ctx.beginPath();
+          ctx.roundRect(x,y,w,h,r);
+          ctx.fill();
+        }else ctx.fillRect(x,y,w,h);
+      };
       heights.forEach((h,i)=>{
-        const x=i*step+2,w=Math.max(2,step-4);
         if(style==='blocks'){
-          const unit=Math.max(5,height*.0088),rows=Math.max(1,Math.ceil(h/unit));
-          for(let j=0;j<rows;j++)ctx.fillRect(x,base-(j+1)*unit,w,unit-3);
+          const x=i*step+margin,w=Math.max(2,step-2*margin);
+          const unit=Math.max(5,Math.round(height*(height<=120?.022:.0088))),rows=Math.max(1,Math.ceil(h/unit));
+          for(let j=0;j<rows;j++)rectangle(x,base-(j+1)*unit,w,unit-gap);
         }else if(style==='mirror'){
-          ctx.fillRect(x,height*.94-h/2,w,h);
-        }else ctx.fillRect(x,base-h,w,h);
+          const w=Math.max(2,Math.round(step-8));
+          const x=i<32?Math.round(i*step+(step-w)/2):width-Math.round((63-i)*step+(step-w)/2)-w;
+          const radius=Math.min(w/2,Math.max(1,h/2));
+          const centerY=height*(height<=120?.85:.94);
+          rectangle(x,centerY-h/2,w,h,radius);
+        }else{
+          const x=i*step+margin,w=Math.max(2,step-2*margin);
+          rectangle(x,base-h,w,h);
+        }
       });
     }
     ctx.restore();

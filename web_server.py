@@ -33,6 +33,12 @@ from layout_builder import build_layout, load_source
 from web_store import ID_PATTERN, JobManager, StudioStore, clean_name, read_json, write_json
 from web_resources import Resources, ResourceBusy, ResourceFailure
 
+
+class VideoFileResponse(FileResponse):
+    # Fewer thread-pool reads for multi-GB local downloads. Range support and
+    # bounded memory are retained by Starlette's standard FileResponse.
+    chunk_size = 2 * 1024 * 1024
+
 MAX_IMAGE_BYTES = 30 * 1024**2
 MAX_AUDIO_BYTES = 20 * 1024**3
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -60,7 +66,13 @@ class Settings(BaseModel):
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
     techno_color: str = "#39FF14"
     techno_effect: Literal["pulse", "glitch", "dream", "strobe", "mix"] = "pulse"
-    techno_beat_style: Literal["classic", "bars", "blocks", "wave", "mirror"] = "classic"
+    techno_beat_style: Literal[
+        "classic", "bars", "blocks", "wave", "mirror",
+        "veed_formation", "veed_trio_wave", "veed_formation_circle", "veed_simi",
+        "veed_formation_thin_aligned", "veed_frequency_lines", "veed_formation_rounded",
+        "veed_echo_lines", "veed_formation_aligned", "veed_formation_thin",
+        "veed_harmony", "veed_waves", "veed_ripple_wave", "veed_beam", "veed_static",
+    ] = "classic"
     techno_bounce: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
     techno_sensitivity: float = Field(default=1, ge=.5, le=2, allow_inf_nan=False)
     techno_shake: float = Field(default=.65, ge=0, le=1.5, allow_inf_nan=False)
@@ -243,11 +255,17 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         size = 0
         try:
             async with await anyio.open_file(temporary, "wb") as output:
+                buffer = bytearray()
                 async for chunk in request.stream():
                     size += len(chunk)
                     if size > maximum:
                         raise HTTPException(413, "Tệp vượt giới hạn dung lượng.")
-                    await output.write(chunk)
+                    buffer.extend(chunk)
+                    if len(buffer) >= 1024 * 1024:
+                        await output.write(buffer)
+                        buffer.clear()
+                if buffer:
+                    await output.write(buffer)
             if not size:
                 raise HTTPException(422, "Tệp trống. Vui lòng chọn lại.")
             metadata = {"id": upload_id, "name": filename, "stored": stored, "kind": kind,
@@ -276,7 +294,13 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def make_preview(payload: PreviewRequest) -> dict:
         settings = payload.settings
         image = store.upload_path(payload.image_id, "image")
-        key = hashlib.sha256(json.dumps({"version": 18, **payload.model_dump()},
+        # Exclude render/audio-only settings that do not affect layout or background layers.
+        NON_PREVIEW_KEYS = {
+            "techno_beat_style", "techno_bounce", "techno_sensitivity", "techno_text",
+            "video_name", "shuffle", "seed", "gpu", "encoder", "render_preset", "wave_strength",
+        }
+        preview_settings = {k: v for k, v in payload.settings.model_dump().items() if k not in NON_PREVIEW_KEYS}
+        key = hashlib.sha256(json.dumps({"version": 22, "image_id": payload.image_id, "settings": preview_settings},
                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
         work = store.previews / key
         with preview_lock:
@@ -308,8 +332,39 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                              char_zoom=settings.char_zoom, brand=settings.title,
                              full_frame=mode_techno, ready_image=settings.image_mode == "ready" and not mode_techno,
                              clear_image=settings.image_mode == "clear" and not mode_techno)
-        return {"id": key, "image_url": f"/api/previews/{key}",
-                "intro_url": f"/api/previews/{key}/intro-card",
+            mode_techno = settings.visualizer_mode in {"techno", "techno_mix"}
+            motion = None
+            if mode_techno:
+                effect = "mix" if settings.visualizer_mode == "techno_mix" else settings.techno_effect
+                from video_renderer import techno_background
+                from config import run_tool
+                rest, peak, offset = techno_background(1920, 1080, effect, settings.techno_shake)
+                rest_target = work / "techno-rest.png"
+                peak_target = work / "techno-peak.png"
+                if not rest_target.is_file() and not peak_target.is_file():
+                    rest_part = work / "techno-rest.part.png"
+                    peak_part = work / "techno-peak.part.png"
+                    run_tool([
+                        ffmpeg, "-v", "error", "-y", "-i", str(work / "temp_base_layout.png"),
+                        "-filter_complex", f"format=yuv420p,setsar=1,split[r][p];[r]{rest}[rout];[p]{peak}[pout]",
+                        "-map", "[rout]", "-frames:v", "1", str(rest_part),
+                        "-map", "[pout]", "-frames:v", "1", str(peak_part),
+                    ])
+                    rest_part.replace(rest_target)
+                    peak_part.replace(peak_target)
+                else:
+                    for name, filters in (("rest", rest), ("peak", peak)):
+                        target = work / f"techno-{name}.png"
+                        if not target.is_file():
+                            temporary = work / f"techno-{name}.part.png"
+                            run_tool([ffmpeg, "-v", "error", "-y", "-i", str(work / "temp_base_layout.png"),
+                                      "-vf", "format=yuv420p,setsar=1," + filters,
+                                      "-frames:v", "1", str(temporary)])
+                            temporary.replace(target)
+                motion = {"rest_url": f"/api/previews/{key}/techno/rest",
+                          "peak_url": f"/api/previews/{key}/techno/peak", "shake_px": offset}
+        return {"id": key, "image_url": f"/api/previews/{key}", "techno_layers": motion,
+                "intro_url": f"/api/previews/{key}/intro-card" if (work / "intro_card_clean.png").is_file() else None,
                 "layout": asdict(customize_timeline(settings.style, settings.timeline_width, settings.timeline_offset,
                                                      settings.composition_side))}
 
@@ -335,6 +390,14 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         path = store.previews / valid_id(preview_id) / "intro_card_clean.png"
         if not path.is_file():
             raise HTTPException(404, "No animated card for this preview")
+        return FileResponse(path, media_type="image/png")
+
+    @app.get("/api/previews/{preview_id}/techno/{layer}")
+    def preview_techno_layer(preview_id: str, layer: Literal["rest", "peak"]):
+        from web_store import valid_id
+        path = store.previews / valid_id(preview_id) / f"techno-{layer}.png"
+        if not path.is_file():
+            raise HTTPException(404, "Preview layer not found")
         return FileResponse(path, media_type="image/png")
 
     @app.post("/api/jobs", status_code=202)
@@ -373,7 +436,8 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
         manifest = read_json(path / "request.json")
         stem = clean_name(manifest["settings"]["video_name"])
         filename = stem + {"video": ".mp4", "tracklist": "-tracklist.txt", "layout": "-layout.png"}[kind]
-        return FileResponse(file, filename=filename, content_disposition_type="attachment" if download else "inline")
+        response_class = VideoFileResponse if kind == "video" else FileResponse
+        return response_class(file, filename=filename, content_disposition_type="attachment" if download else "inline")
 
     @app.get("/thumbnail")
     def thumbnail_studio():

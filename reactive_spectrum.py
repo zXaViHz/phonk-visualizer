@@ -36,6 +36,8 @@ class BeatSpectrum:
         self.band_ends = np.array([b for _, b in self.ranges])
         self.window_scale = 2 / self.window.sum()
         self.bass_end = max(2, round(180 * FFT_SIZE / sample_rate))
+        self.last_rms = 0.0
+        self.last_magnitudes = np.zeros(FFT_SIZE // 2 + 1, dtype=np.float32)
 
     def update(self, samples: np.ndarray, strength: float = 1.25) -> np.ndarray:
         samples = np.asarray(samples, dtype=np.float32).reshape(-1)
@@ -48,6 +50,8 @@ class BeatSpectrum:
             self.history[:] = 0
         rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
         magnitudes = np.abs(np.fft.rfft(self.history * self.window)) * self.window_scale
+        self.last_rms = rms
+        self.last_magnitudes = magnitudes
         cumulative = np.empty(len(magnitudes) + 1, dtype=np.float64)
         cumulative[0] = 0
         np.cumsum(magnitudes ** 2, dtype=np.float64, out=cumulative[1:])

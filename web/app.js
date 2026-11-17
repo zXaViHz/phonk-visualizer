@@ -3,9 +3,15 @@
 const $ = id => document.getElementById(id);
 const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'Empire Phonk',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,title_position_x:0,title_position_y:0,title_offset_y:0,subtitle_offset_y:0,color:'#0066FF',style:'youtube',visualizer_mode:'phonk',composition_side:'right',char_zoom:1.35,intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_beat_style:'classic',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.30,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
 const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',title_position_x:'title-position-x',title_position_y:'title-position-y',title_offset_y:'title-offset-y',subtitle_offset_y:'subtitle-offset-y',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',char_zoom:'char-zoom',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_beat_style:'techno-beat-style',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
+const VALID_BEAT_STYLES = (typeof VeedStylesCore !== 'undefined' && VeedStylesCore.ALL_BEAT_STYLE_IDS) || ['classic','bars','blocks','wave','mirror','veed_formation','veed_trio_wave','veed_formation_circle','veed_simi','veed_formation_thin_aligned','veed_frequency_lines','veed_formation_rounded','veed_echo_lines','veed_formation_aligned','veed_formation_thin','veed_harmony','veed_waves','veed_ripple_wave','veed_beam','veed_static'];
+function normalizeBeatStyleValue(style, mode) {
+  if (style === 'veed_bars') return 'veed_formation_thin_aligned';
+  if (VALID_BEAT_STYLES.includes(style)) return style;
+  return mode === 'techno_mix' ? 'blocks' : DEFAULTS.techno_beat_style;
+}
 const STORAGE_KEY = 'aura-studio-project-v1';
 const TERMINAL = new Set(['completed','failed','cancelled','interrupted']);
-const state = {image:null,audio:[],base:null,cleanCard:null,layout:null,ready:false,uploads:0,activeJob:null,currentAudioId:null,previewKey:null,dirty:true,pendingSeek:0,modeTransitionFrom:null,modeTransitionWaiting:false,modeTransitionStart:0,frameError:false};
+const state = {image:null,audio:[],base:null,cleanCard:null,layout:null,ready:false,uploads:0,activeJob:null,currentAudioId:null,previewKey:null,previewLayoutKey:null,dirty:true,pendingSeek:0,modeTransitionFrom:null,modeTransitionWaiting:false,modeTransitionStart:0,frameError:false};
 const player = $('audio-player');
 const canvas = $('preview-canvas');
 const ctx = canvas.getContext('2d');
@@ -39,6 +45,7 @@ function totalDuration() { return readyTracks().reduce((sum,track)=>sum+track.du
 function currentSettings() {
   const result={...DEFAULTS};
   for(const [key,id] of Object.entries(FIELD_IDS)) result[key]=$(id).type==='checkbox'?$(id).checked:$(id).type==='range'?Number($(id).value):$(id).value;
+  result.techno_beat_style=normalizeBeatStyleValue(result.techno_beat_style,result.visualizer_mode);
   if(result.visualizer_mode==='techno_mix'){
     result.techno_effect='mix';
     if(result.techno_beat_style==='classic')result.techno_beat_style='blocks';
@@ -49,6 +56,7 @@ function applySettings(settings) {
   if(settings.visualizer_mode==='techno'&&settings.techno_effect==='mix')settings={...settings,visualizer_mode:'techno_mix'};
   if(settings.techno_effect==='mix')settings={...settings,techno_effect:'pulse'};
   if(settings.gpu&&!settings.encoder) settings={...settings,encoder:'nvidia'};
+  if(settings.techno_beat_style!==undefined) settings={...settings,techno_beat_style:normalizeBeatStyleValue(settings.techno_beat_style,settings.visualizer_mode)};
   for(const [key,id] of Object.entries(FIELD_IDS)) {
     if($(id).type==='checkbox') $(id).checked=Boolean(settings[key]??DEFAULTS[key]); else $(id).value=settings[key]??DEFAULTS[key];
   }
@@ -84,6 +92,99 @@ function uploadFile(file,onProgress) {
   });
 }
 
+let lastBeatGridColor = null;
+function renderBeatStyleCardThumb(miniCanvas, styleId, accentHex) {
+  const mctx = miniCanvas.getContext('2d');
+  const w = miniCanvas.width, h = miniCanvas.height;
+  mctx.clearRect(0, 0, w, h);
+  mctx.fillStyle = '#070c09';
+  mctx.fillRect(0, 0, w, h);
+  const core = typeof VeedStylesCore !== 'undefined' ? VeedStylesCore : null;
+  if (core && core.isVeedStyle(styleId)) {
+    const sample48 = new Float32Array(48);
+    for (let i = 0; i < 48; i++) sample48[i] = 0.55 + 0.35 * Math.cos((i / 47) * Math.PI * 2.5);
+    const frameState = {
+      values48: sample48,
+      kickPulse: 0.75,
+      rms: 0.35,
+      bounce: 1.0,
+      sensitivity: 1.0,
+      accentHex: accentHex || '#39FF14',
+      palette: core.deriveVeedPalette(accentHex || '#39FF14'),
+      width: w,
+      height: h,
+      hudRect: { x: 0, y: 0, w, h },
+      frameIndex: 9,
+      fps: 30,
+      dt: 1 / 30,
+      buffers: core.createVeedBuffers(),
+    };
+    if (typeof VeedBarsStyles !== 'undefined' && core.VEED_BAR_STYLE_IDS.includes(styleId)) {
+      VeedBarsStyles.renderVeedBarStyle(mctx, styleId, frameState);
+    } else if (typeof VeedWaveStyles !== 'undefined' && core.VEED_WAVE_STYLE_IDS.includes(styleId)) {
+      VeedWaveStyles.renderVeedWaveStyle(mctx, styleId, frameState);
+    } else {
+      core.renderVeedStyle(mctx, styleId, frameState);
+    }
+    return;
+  }
+  const p = new TechnoVisualizerPreset();
+  const freq = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) freq[i] = Math.round(140 + 80 * Math.cos(i * 0.08));
+  p.kickPulse = 0.65;
+  if (styleId === 'classic') {
+    mctx.fillStyle = accentHex || '#39FF14';
+    mctx.font = 'bold 11px sans-serif';
+    mctx.textAlign = 'center';
+    mctx.textBaseline = 'middle';
+    mctx.fillText('NEON HUD', w / 2, h / 2);
+  } else {
+    p.drawBottomBeat(mctx, w, h, freq, styleId, accentHex || '#39FF14', 1.0, 1 / 30, null, 1.0, 30);
+  }
+}
+function initBeatStyleGrid() {
+  const grid = $('techno-beat-style-grid');
+  const sel = $('techno-beat-style');
+  if (!grid || !sel || grid.children.length > 0) return;
+  for (const opt of [...sel.options]) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'beat-style-card';
+    card.dataset.beatStyle = opt.value;
+    card.setAttribute('aria-pressed', 'false');
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 48;
+    const lbl = document.createElement('span');
+    lbl.textContent = opt.textContent.replace(/^VEED\s*·\s*/i, '');
+    card.title = opt.textContent;
+    card.append(c, lbl);
+    card.addEventListener('click', () => {
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    grid.append(card);
+  }
+}
+function syncBeatStyleGrid(activeStyle, accentHex, mixMode) {
+  initBeatStyleGrid();
+  const grid = $('techno-beat-style-grid');
+  if (!grid) return;
+  const colorChanged = lastBeatGridColor !== accentHex;
+  lastBeatGridColor = accentHex;
+  for (const card of grid.querySelectorAll('.beat-style-card')) {
+    const st = card.dataset.beatStyle;
+    card.hidden = Boolean(mixMode && st === 'classic');
+    const selected = st === activeStyle;
+    card.classList.toggle('selected', selected);
+    card.setAttribute('aria-pressed', String(selected));
+    if (colorChanged) {
+      const miniCanvas = card.querySelector('canvas');
+      if (miniCanvas) renderBeatStyleCardThumb(miniCanvas, st, accentHex);
+    }
+  }
+}
+
 function syncSettings() {
   const settings=currentSettings();
   const ready=settings.image_mode==='ready',clear=settings.image_mode==='clear',imageOnly=ready||clear;
@@ -110,13 +211,15 @@ function syncSettings() {
   $('techno-text').hidden=mix;
   document.querySelector('label[for="techno-text"]').hidden=mix;
   $('techno-beat-style').querySelector('option[value="classic"]').hidden=mix;
+  syncBeatStyleGrid(settings.techno_beat_style,settings.techno_color,mix);
   $('intro-animation').closest('label').hidden=techno;
   $('techno-text').disabled=settings.techno_effect==='mix'||settings.techno_beat_style!=='classic';
   $('techno-controls').hidden=!techno;$('phonk-controls').hidden=techno;
   if(technoPreset&&state.currentAudioId===null)technoPreset.reset();
   $('format-size').textContent=settings.render_preset==='draft'?'1280 × 720':'1920 × 1080';
   $('format-fps').textContent=settings.render_preset==='draft'?'24 FPS':'30 FPS';
-  $('render-preset-hint').textContent=settings.render_preset==='draft'?'Dựng trực tiếp ở 1280×720, 24 fps để giảm thời gian chờ nhiều nhất. Chi tiết ảnh và độ mượt sóng thấp hơn Full HD; tệp có thể lớn hơn do ưu tiên tốc độ nén.':settings.render_preset==='balanced'?'Giữ Full HD 30 fps, ưu tiên chất lượng nén. Có thể dựng lâu hơn.':'Giữ Full HD và sóng theo nhạc, ưu tiên thời gian dựng. Nén nhẹ hơn nên tệp MP4 có thể lớn hơn đáng kể.';
+  $('render-preset-hint').textContent=settings.render_preset==='draft'?'⚡ Siêu tốc 720p: Tốc độ render đạt 10x – 12x realtime (1 phút video chỉ mất ~5 giây). Giữ nguyên 100% âm thanh chuẩn Studio Stereo 192k và nét căng cho điện thoại/TikTok/Shorts.':settings.render_preset==='balanced'?'Giữ Full HD 1080p 30 fps, ưu tiên chất lượng nén tối đa. Có thể dựng lâu hơn.':'Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ nhanh gấp 3.5x. Giữ nguyên 100% âm thanh chuẩn Studio 192k.';
+  if(techno&&settings.techno_effect==='mix'&&settings.render_preset!=='draft')$('render-preset-hint').textContent=settings.render_preset==='balanced'?'Giữ 1080p/30fps, ưu tiên chi tiết và không ép bitrate thấp khi dùng CPU. Giữ 100% chất lượng âm thanh 192k.':'Techno Mix giữ 1080p/30fps, giới hạn bitrate video khoảng 3,8 Mbps; dung lượng file tối ưu. Giữ nguyên 100% chất lượng âm thanh Studio 192k.';
   $('encoder-hint').textContent=settings.encoder==='auto'?'Ưu tiên AMD Radeon RX 580; nếu GPU không mở được hoặc lỗi khi dựng, Aura tự chuyển CPU. Vẫn giữ Full HD / 30 fps.':settings.encoder==='amd'?'Thử AMD Radeon; nếu encoder gặp lỗi, Aura tự chuyển CPU và giữ Full HD / 30 fps.':settings.encoder==='nvidia'?'Thử NVIDIA; nếu CUDA/NVENC lỗi, Aura tự thử AMD rồi chuyển CPU, vẫn giữ Full HD / 30 fps.':'CPU ổn định và tương thích; độ phân giải và FPS vẫn giữ theo preset.';
   $('heading-opacity').setAttribute('aria-valuetext',Math.round(settings.heading_opacity*100)+'% độ rõ chữ AURA');
   document.querySelectorAll('.swatch').forEach(node=>node.classList.toggle('selected',node.dataset.color===settings.color));
@@ -151,7 +254,7 @@ $('visualizer-mode').addEventListener('change',()=>{
 });
 $('quick-speed').addEventListener('click',()=>{
   $('encoder').value='auto';$('render-preset').value='fast';syncSettings();
-  toast('Đã chọn GPU tự động và Full HD nhanh.');
+  toast('Đã chọn GPU tự động và chế độ Tối ưu Full HD. Techno Mix sẽ giới hạn bitrate để giảm dung lượng.');
 });
 document.querySelectorAll('.swatch').forEach(node=>node.addEventListener('click',()=>{ $('theme-color').value=node.dataset.color;syncSettings(); }));
 document.querySelectorAll('[data-heading-opacity]').forEach(node=>node.addEventListener('click',()=>{
@@ -198,13 +301,22 @@ async function addAudio(files) {
     state.audio.push(track);added.push({file,track});state.uploads++;
   }
   renderTracks();updateControls();
-  for(const {file,track} of added) {
-    try {
-      const metadata=await uploadFile(file,percent=>{track.percent=percent;renderTracks();});
-      Object.assign(track,metadata,{uploading:false});
-    } catch(error) { track.uploading=false;track.error=error.message;toast(file.name+': '+error.message,true); }
-    finally {state.uploads--;renderTracks();updateControls();saveProject();}
+  // Upload up to 3 audio files concurrently.
+  const workers = [];
+  let cursor = 0;
+  async function uploadWorker() {
+    while (cursor < added.length) {
+      const idx = cursor++;
+      const {file, track} = added[idx];
+      try {
+        const metadata=await uploadFile(file,percent=>{track.percent=percent;renderTracks();});
+        Object.assign(track,metadata,{uploading:false});
+      } catch(error) { track.uploading=false;track.error=error.message;toast(file.name+': '+error.message,true); }
+      finally {state.uploads--;renderTracks();updateControls();saveProject();}
+    }
   }
+  for (let w = 0; w < Math.min(3, added.length); w++) workers.push(uploadWorker());
+  await Promise.all(workers);
 }
 bindDropZone($('audio-drop'),$('audio-input'),addAudio);
 $('add-audio').addEventListener('click',()=>$('audio-input').click());
@@ -256,20 +368,39 @@ function updateControls() {
 }
 
 function queuePreview(delay=650) { clearTimeout(previewTimer);previewTimer=setTimeout(updatePreview,delay); }
+const NON_PREVIEW_KEYS = new Set(['techno_beat_style','techno_bounce','techno_sensitivity','techno_text','video_name','shuffle','seed','gpu','encoder','render_preset','wave_strength']);
+function previewLayoutKey(imageId, settings) {
+  const filtered = {};
+  for (const [k, v] of Object.entries(settings)) { if (!NON_PREVIEW_KEYS.has(k)) filtered[k] = v; }
+  return JSON.stringify({image_id: imageId, settings: filtered});
+}
 async function updatePreview() {
   if(!state.image?.id)return;
   if(previewRunning){previewAgain=true;return;}
-  const payload={image_id:state.image.id,settings:currentSettings()}, key=JSON.stringify(payload);
+  const payload={image_id:state.image.id,settings:currentSettings()};
+  const layoutKey=previewLayoutKey(payload.image_id,payload.settings);
+  // If only beat-style/bounce/sensitivity/text changed, the server preview is identical.
+  if(layoutKey===state.previewLayoutKey){state.previewKey=JSON.stringify(payload);return;}
+  const key=JSON.stringify(payload);
   if(key===state.previewKey)return;
   previewRunning=true;previewAgain=false;$('preview-loading').hidden=false;
   $('preview-state').lastChild.textContent='ĐANG CẬP NHẬT';
   try {
     const result=await post('/api/preview',payload);
     const image=new Image();image.src=result.image_url;await image.decode();
+    let technoLayers=null;
+    if(result.techno_layers){
+      const rest=new Image(),peak=new Image();rest.src=result.techno_layers.rest_url;peak.src=result.techno_layers.peak_url;
+      await Promise.all([rest.decode(),peak.decode()]);technoLayers={rest,peak,shake_px:result.techno_layers.shake_px};
+    }
     let cleanCard=null;
     if(result.intro_url){try{cleanCard=new Image();cleanCard.src=result.intro_url;await cleanCard.decode();}catch{cleanCard=null;}}
-    if(key===JSON.stringify({image_id:state.image?.id,settings:currentSettings()})) {
-      state.base=image;state.cleanCard=cleanCard;state.layout=result.layout;state.previewKey=key;
+    const currentLayoutKey=previewLayoutKey(state.image?.id,currentSettings());
+    if(layoutKey===currentLayoutKey) {
+      state.base=image;state.cleanCard=cleanCard;state.layout=result.layout;
+      state.previewKey=JSON.stringify({image_id:state.image?.id,settings:currentSettings()});
+      state.previewLayoutKey=layoutKey;
+      state.technoLayers=technoLayers;
       if(state.modeTransitionWaiting){state.modeTransitionWaiting=false;state.modeTransitionStart=performance.now();}
       state.dirty=true;updateControls();
     } else previewAgain=true;
@@ -289,7 +420,7 @@ function ensureAudioGraph() {
   if(!audioContext) {
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(!AudioContextClass)return;
-    audioContext=new AudioContextClass();const source=audioContext.createMediaElementSource(player);
+    audioContext=new AudioContextClass({sampleRate:44100});const source=audioContext.createMediaElementSource(player);
     analyser=audioContext.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;
     frequencies=new Float32Array(analyser.frequencyBinCount);timeSamples=new Float32Array(2048);
     magnitudes=new Float32Array(analyser.frequencyBinCount);beatSpectrum=new AuraSpectrum(audioContext.sampleRate);
@@ -395,11 +526,18 @@ function drawFrame() {
   const L=state.layout, settings=currentSettings(), color=settings.color,
     total=totalDuration(), elapsed=Math.min(mixElapsed(),total),ratio=total?Math.min(1,elapsed/total):0;
   if(settings.visualizer_mode!=='phonk') {
-    if(analyser&&!player.paused){analyser.smoothingTimeConstant=.12;analyser.getByteFrequencyData(technoFrequencyBytes);}
+    let analysis=null;
+    if(settings.techno_effect==='mix'||settings.techno_beat_style!=='classic'){
+      if(analyser&&!player.paused){
+        analyser.getFloatTimeDomainData(timeSamples);
+        analysis=AuraSpectrum.analyzePCM(timeSamples,audioContext?.sampleRate||44100);
+      }
+    }
+    if(analyser&&!player.paused){analyser.smoothingTimeConstant=0;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
     technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
       effect:settings.techno_effect,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
-      sensitivity:settings.techno_sensitivity});
+      sensitivity:settings.techno_sensitivity,analysis,elapsed,fps:30,layers:state.technoLayers,live:!player.paused});
     drawTimeline(L,settings,elapsed,total);
     drawModeTransition();
     return;
@@ -434,7 +572,7 @@ function drawFrame() {
 }
 let lastFrame=0;
 function animate(now) {
-  if(now-lastFrame>32&&!state.frameError&&(state.dirty||!player.paused||beatSpectrum.values.some(v=>v>.0005)||technoPreset.kickPulse>.0005||state.modeTransitionFrom)) {
+  if(now-lastFrame>32&&!state.frameError&&(state.dirty||!player.paused||beatSpectrum.values.some(v=>v>.0005)||(technoPreset.hasActiveTail?technoPreset.hasActiveTail():(technoPreset.kickPulse>.0005||technoPreset.bottomBars.some(v=>v>.0005)||technoPreset.smoothedBars.some(v=>v>.0005)))||state.modeTransitionFrom)) {
     try{drawFrame();state.dirty=false;}
     catch(error){state.frameError=true;state.dirty=false;console.error('Aura preview frame failed:',error);}
     lastFrame=now;
@@ -483,6 +621,7 @@ async function pollJob(id) {
     const wasFinished=TERMINAL.has(state.activeJob.status);state.activeJob=job;showJob(job);saveProject();
     if(TERMINAL.has(job.status)) {
       if(!wasFinished&&job.status==='completed')toast('Video đã sẵn sàng. Bạn có thể xem và tải MP4.');
+      if(!wasFinished&&job.status==='completed'&&job.mode==='preview')watchJob(job);
       refreshHistoryCount();return;
     }
   }catch(error){$('job-detail').textContent='Đang kết nối lại với máy chủ… Giữ cửa sổ Aura Studio mở.';}
@@ -494,7 +633,7 @@ $('cancel-render').addEventListener('click',async()=>{
   catch(error){toast(error.message,true);$('cancel-render').disabled=false;}
 });
 $('back-to-edit').addEventListener('click',()=>{state.activeJob=null;clearTimeout(pollTimer);$('job-status').hidden=true;$('render-idle').hidden=false;saveProject();updateControls();});
-function watchJob(job) {player.pause();$('result-title').textContent=job.settings.video_name;$('result-video').src=job.video_url;$('result-dialog').showModal();}
+function watchJob(job) {player.pause();$('result-title').textContent=(job.mode==='preview'?'Bản thử MP4 · đúng bộ xuất: ':'')+job.settings.video_name;$('result-video').src=job.video_url;if(!$('result-dialog').open)$('result-dialog').showModal();}
 $('watch-result').addEventListener('click',()=>{if(state.activeJob?.status==='completed')watchJob(state.activeJob);});
 $('result-dialog').addEventListener('close',()=>$('result-video').pause());
 

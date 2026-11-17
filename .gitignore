@@ -21,3 +21,4 @@ run.local.cmd
 releases/*.zip.sha256.txt
 releases/*-build-*/
 .pytest_cache/
+.agents/

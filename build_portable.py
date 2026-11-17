@@ -25,11 +25,14 @@ def main() -> None:
     stage = output / (args.name + "-build-" + str(time.time_ns())) / "AuraStudio"
     stage.mkdir(parents=True)
     for name in ("config.py", "audio_processor.py", "layout_builder.py", "intro_animator.py", "video_renderer.py",
-                 "reactive_spectrum.py", "techno_visualizer.py", "main.py", "web_server.py", "web_store.py", "web_resources.py", "web_worker.py",
+                 "reactive_spectrum.py", "veed_styles_core.py", "techno_visualizer.py", "main.py", "web_server.py", "web_store.py", "web_resources.py", "web_worker.py",
                  "START.cmd", "start-web.cmd", "run.cmd", "ZIP_LAI.cmd", "zip_portable.py",
                  "CACH_ZIP_LAI.txt", "README.md", "VALIDATION.md",
                  "requirements.txt", "requirements-dev.txt", "requirements-lock-win-py311.txt"):
         shutil.copy2(ROOT / name, stage / name)
+    for optional_name in ("veed_bars_styles.py", "veed_wave_styles.py"):
+        if (ROOT / optional_name).is_file():
+            shutil.copy2(ROOT / optional_name, stage / optional_name)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*.part", "*.tmp")
     for name in ("web", "assets", "tests"):
         shutil.copytree(ROOT / name, stage / name, ignore=ignore)

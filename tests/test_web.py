@@ -149,7 +149,7 @@ class WebTests(unittest.TestCase):
         first = self.client.get(a.json()["image_url"])
         second = self.client.get(b.json()["image_url"])
         self.assertNotEqual(first.content, second.content)
-        self.assertEqual(a.json()["layout"]["card_w"], 1500)
+        self.assertEqual(a.json()["layout"]["card_w"], 1440)
 
     def test_preview_job_output_tracklist_and_range(self):
         response = self.client.post("/api/jobs", json=self.project())

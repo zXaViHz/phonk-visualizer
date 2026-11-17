@@ -27,7 +27,7 @@ class PortableZipTests(unittest.TestCase):
             with patch("zip_portable.preflight", return_value={}) as check:
                 result = repack(root, output)
             check.assert_called_once_with(root)
-            self.assertEqual(result["release"], "aura-speed-v5")
+            self.assertEqual(result["release"], "aura-speed-v10")
             with zipfile.ZipFile(output) as bundle:
                 names = bundle.namelist()
                 for name in required:

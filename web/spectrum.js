@@ -3,7 +3,8 @@
 (function(root) {
   'use strict';
   class BeatSpectrum {
-    constructor(sampleRate=44100, fps=30) {
+    constructor(sampleRate=44100, fps=30, transient=true) {
+      this.transient=transient;
       this.fps=fps;this.values=new Float32Array(48);this.ranges=[];
       for(let i=0;i<48;i++) {
         const low=35*Math.pow(Math.min(16000,sampleRate*.46)/35,i/48);
@@ -36,14 +37,43 @@
       for(let i=0;i<48;i++) {
         let smooth=0;
         for(let j=0;j<5;j++)smooth+=shape[Math.min(47,Math.max(0,i+j-2))]*weights[j];
-        const target=rms<.002?0:Math.min(1,(smooth*(.72+this.kickPulse*.5)+kick*(.08+this.kickPulse*.35))*volume*strength);
-        const rate=1-Math.pow(target > this.values[i] ? .10 : .45, 30/this.fps);
+        const target=rms<.002?0:Math.min(1,(this.transient?(smooth*(.72+this.kickPulse*.5)+kick*(.08+this.kickPulse*.35)):(smooth*.72+kick*.28))*volume*strength);
+        const rate=1-Math.pow(target > this.values[i] ? .10 : (this.transient?.45:.68), 30/this.fps);
         this.values[i]+=(target-this.values[i])*rate;
         if(this.values[i]<.0005)this.values[i]=0;
       }
       return this.values;
     }
   }
+  // Match the renderer's 2048-sample Hann FFT, rather than the Web Audio
+  // analyser's Blackman window and logarithmic byte bins.
+  BeatSpectrum.analyzePCM=function(samples,sampleRate=44100) {
+    const n=2048,re=new Float64Array(n),im=new Float64Array(n);
+    let sum=0,rms=0;const hop=Math.min(n,Math.round(sampleRate/30));
+    for(let i=0;i<n;i++){
+      const w=Math.fround(.5-.5*Math.cos(2*Math.PI*i/(n-1)));sum+=w;
+      re[i]=Math.fround((samples[i]||0)*w);
+      if(i>=n-hop)rms+=(samples[i]||0)**2;
+    }
+    for(let i=1,j=0;i<n;i++){
+      let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+      if(i<j){const temp=re[i];re[i]=re[j];re[j]=temp;}
+    }
+    for(let len=2;len<=n;len<<=1){
+      const angle=-2*Math.PI/len,wr=Math.cos(angle),wi=Math.sin(angle);
+      for(let start=0;start<n;start+=len){
+        let ar=1,ai=0;
+        for(let j=0;j<len/2;j++){
+          const a=start+j,b=a+len/2,br=re[b]*ar-im[b]*ai,bi=re[b]*ai+im[b]*ar;
+          re[b]=re[a]-br;im[b]=im[a]-bi;re[a]+=br;im[a]+=bi;
+          const next=ar*wr-ai*wi;ai=ar*wi+ai*wr;ar=next;
+        }
+      }
+    }
+    const magnitudes=new Float64Array(n/2+1);
+    for(let i=0;i<magnitudes.length;i++)magnitudes[i]=Math.hypot(re[i],im[i])*2/sum;
+    return {magnitudes,rms:Math.sqrt(rms/hop),sampleRate};
+  };
   root.AuraSpectrum=BeatSpectrum;
   if(typeof module!=='undefined')module.exports=BeatSpectrum;
 })(typeof globalThis!=='undefined'?globalThis:this);

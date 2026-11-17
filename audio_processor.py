@@ -1,12 +1,14 @@
 """Normalize tracks individually before concatenation; RAM usage is bounded."""
 from __future__ import annotations
 
+import concurrent.futures
 from dataclasses import dataclass
 from pathlib import Path
 from fractions import Fraction
 from typing import Callable
 import json
 import math
+import os
 import random
 
 from config import AUDIO_EXTENSIONS, run_tool, timestamp
@@ -93,28 +95,64 @@ def process_audio(tracks: list[Track], work: Path, ffmpeg: str, ffprobe: str,
     normalized = []
     durations = []
     decoded = 0.0
-    for index, track in enumerate(tracks):
-        if preview_seconds is not None and decoded >= preview_seconds - 1e-7:
-            break
-        path = work / f"audio_{index:06}.flac"
-        command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-                   "-i", str(track.path), "-map", "0:a:0", "-vn"]
-        remaining = None if preview_seconds is None else preview_seconds - decoded
-        if remaining is not None:
-            command += ["-t", f"{remaining:.9f}"]
-        command += ["-ar", "44100", "-ac", "2", "-sample_fmt", "s16", "-c:a", "flac", str(path)]
-        name = track.name or track.path.name
-        if on_track:
-            on_track(index, len(tracks), name)
-        print(f"Normalizing {index + 1}/{len(tracks)}: {name}", flush=True)
-        run_tool(command)
-        duration = probe_duration(path, ffprobe)
-        # Full renders use decoded sample counts, avoiding MP3 padding drift.
-        if preview_seconds is None or duration < remaining - 1 / 44100:
-            track.duration = duration
-        decoded += duration
-        normalized.append(path)
-        durations.append(duration)
+
+    # Parallel normalization for full renders with multiple tracks.
+    if preview_seconds is None and len(tracks) > 1:
+        paths_by_index: dict[int, Path] = {}
+        def _normalize_one(index: int, track: Track) -> tuple[int, Path, float, str]:
+            path = work / f"audio_{index:06}.flac"
+            command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                       "-i", str(track.path), "-map", "0:a:0", "-vn",
+                       "-ar", "44100", "-ac", "2", "-sample_fmt", "s16",
+                       "-c:a", "flac", "-compression_level", "1", str(path)]
+            name = track.name or track.path.name
+            print(f"Normalizing {index + 1}/{len(tracks)}: {name}", flush=True)
+            run_tool(command)
+            duration = probe_duration(path, ffprobe)
+            return index, path, duration, name
+
+        max_workers = min(4, os.cpu_count() or 2)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {executor.submit(_normalize_one, idx, trk): idx
+                       for idx, trk in enumerate(tracks)}
+            results_map: dict[int, tuple[Path, float, str]] = {}
+            for future in concurrent.futures.as_completed(futures):
+                idx, path, duration, name = future.result()
+                results_map[idx] = (path, duration, name)
+                if on_track:
+                    on_track(idx, len(tracks), name)
+        # Preserve original track order.
+        for index in range(len(tracks)):
+            path, duration, name = results_map[index]
+            tracks[index].duration = duration
+            decoded += duration
+            normalized.append(path)
+            durations.append(duration)
+    else:
+        # Sequential for preview (limits decoding to preview_seconds).
+        for index, track in enumerate(tracks):
+            if preview_seconds is not None and decoded >= preview_seconds - 1e-7:
+                break
+            path = work / f"audio_{index:06}.flac"
+            command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                       "-i", str(track.path), "-map", "0:a:0", "-vn"]
+            remaining = None if preview_seconds is None else preview_seconds - decoded
+            if remaining is not None:
+                command += ["-t", f"{remaining:.9f}"]
+            command += ["-ar", "44100", "-ac", "2", "-sample_fmt", "s16",
+                        "-c:a", "flac", "-compression_level", "1", str(path)]
+            name = track.name or track.path.name
+            if on_track:
+                on_track(index, len(tracks), name)
+            print(f"Normalizing {index + 1}/{len(tracks)}: {name}", flush=True)
+            run_tool(command)
+            duration = probe_duration(path, ffprobe)
+            # Full renders use decoded sample counts, avoiding MP3 padding drift.
+            if preview_seconds is None or duration < remaining - 1 / 44100:
+                track.duration = duration
+            decoded += duration
+            normalized.append(path)
+            durations.append(duration)
     manifest = work / "audio_concat.ffconcat"
     # Only generated ASCII basenames enter concat syntax, never user filenames.
     # FFmpeg reads this timeline directly in both the renderer and beat decoder.

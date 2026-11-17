@@ -6,10 +6,13 @@
   <meta name="theme-color" content="#101314">
   <title>Aura Studio — Tạo video nhạc của bạn</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=11">
-  <script src="/static/spectrum.js?v=2" defer></script>
-  <script src="/static/techno_preset.js?v=5" defer></script>
-  <script src="/static/app.js?v=18" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=12">
+  <script src="/static/spectrum.js?v=3" defer></script>
+  <script src="/static/veed_styles_core.js?v=1" defer></script>
+  <script src="/static/veed_bars_styles.js?v=1" defer></script>
+  <script src="/static/veed_wave_styles.js?v=1" defer></script>
+  <script src="/static/techno_preset.js?v=9" defer></script>
+  <script src="/static/app.js?v=25" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,7 +66,29 @@
             <label class="field-label" for="techno-effect">Kiểu hiệu ứng</label>
             <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option></select>
             <label class="field-label" for="techno-beat-style">Kiểu beat nhạc</label>
-            <select id="techno-beat-style"><option value="classic">Hai dải neon (Techno Mix dùng khối nhịp)</option><option value="blocks">Khối nhịp · như ảnh mẫu</option><option value="bars">Cột phổ nhạc</option><option value="wave">Đường sóng</option><option value="mirror">Sóng đối xứng</option></select>
+            <select id="techno-beat-style">
+              <option value="classic">Hai dải neon (Techno Mix dùng khối nhịp)</option>
+              <option value="blocks">Khối nhịp · như ảnh mẫu</option>
+              <option value="bars">Cột phổ nhạc</option>
+              <option value="wave">Đường sóng</option>
+              <option value="mirror">Sóng đối xứng</option>
+              <option value="veed_formation">VEED · Formation (Cột đối xứng)</option>
+              <option value="veed_trio_wave">VEED · Trio Wave (3 lớp sóng)</option>
+              <option value="veed_formation_circle">VEED · Formation Circle (Vòng tia)</option>
+              <option value="veed_simi">VEED · Simi (Sóng đôi đối pha)</option>
+              <option value="veed_formation_thin_aligned">VEED · Formation Thin Aligned (Cột mảnh đáy)</option>
+              <option value="veed_frequency_lines">VEED · Frequency Lines (Vạch vuông sắc nét)</option>
+              <option value="veed_formation_rounded">VEED · Formation Rounded (Cột viên nang)</option>
+              <option value="veed_echo_lines">VEED · Echo Lines (3 đường vang)</option>
+              <option value="veed_formation_aligned">VEED · Formation Aligned (Cột dày đáy)</option>
+              <option value="veed_formation_thin">VEED · Formation Thin (Cột mảnh đối xứng)</option>
+              <option value="veed_harmony">VEED · Harmony (Sóng viền đôi)</option>
+              <option value="veed_waves">VEED · Waves (Sóng lớp đơn sắc)</option>
+              <option value="veed_ripple_wave">VEED · Ripple Wave (6 vòng gợn sóng)</option>
+              <option value="veed_beam">VEED · Beam (Dải sóng đặc)</option>
+              <option value="veed_static">VEED · Static (Khối liền đối xứng)</option>
+            </select>
+            <div id="techno-beat-style-grid" class="beat-style-grid" role="group" aria-label="Bộ sưu tập kiểu sóng nhạc"></div>
             <p class="field-hint">Techno Mix dùng khối nhịp mặc định. Các kiểu ở đáy giữ ảnh rõ, không phủ tiêu đề mới. Rung 0× để tắt chuyển động ảnh.</p>
             <p id="techno-effect-hint" class="field-hint">Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.</p>
             <label class="field-label" for="techno-text">Chữ giữa khung hình</label><input id="techno-text" type="text" value="TECHNO MIX" maxlength="40" autocomplete="off">
@@ -109,12 +134,12 @@
           <label class="field-label" for="video-name">Tên video khi tải về</label><input id="video-name" type="text" value="Aura Mix" maxlength="100" autocomplete="off">
           <div class="format-summary"><span id="format-size">1920 × 1080</span><span id="format-fps">30 FPS</span><span>MP4</span></div>
           <label class="field-label" for="render-preset">Tốc độ xuất video</label>
-          <select id="render-preset"><option value="fast">Nhanh · Full HD 1080p / 30 fps</option><option value="balanced">Ưu tiên chất lượng · 1080p / 30 fps</option><option value="draft">Nhanh nhất · 720p / 24 fps</option></select>
-          <p id="render-preset-hint" class="field-hint">Ưu tiên thời gian dựng Full HD. Nén nhẹ hơn nên tệp MP4 có thể lớn hơn đáng kể.</p>
+          <select id="render-preset"><option value="fast">Tối ưu · Full HD 1080p / 30 fps</option><option value="draft">⚡ Siêu tốc · HD 720p (Nhanh gấp 10x · Giữ 100% nhạc)</option><option value="balanced">Ưu tiên chất lượng cao nhất · 1080p / 30 fps</option></select>
+          <p id="render-preset-hint" class="field-hint">Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ nhanh gấp 3.5x. Giữ nguyên 100% âm thanh chuẩn Studio 192k.</p>
           <label class="field-label" for="encoder">Bộ dựng video</label>
           <select id="encoder"><option value="auto">Tự động · ưu tiên AMD GPU, dự phòng CPU</option><option value="cpu">CPU · tương thích mọi máy</option><option value="amd">GPU AMD · Radeon</option><option value="nvidia">GPU NVIDIA · GeForce</option></select>
           <p id="encoder-hint" class="field-hint">Aura sẽ thử AMD Radeon RX 580 trước, giữ Full HD / 30 fps và tự quay về CPU nếu GPU lỗi.</p>
-          <button id="quick-speed" class="button button-small button-speed" type="button">Tăng tốc xuất · giữ Full HD</button>
+          <button id="quick-speed" class="button button-small button-speed" type="button">Tự chọn GPU · xuất nhanh và gọn</button>
           <details class="advanced timeline-settings" open><summary>Chỉnh thanh thời gian<span>+</span></summary>
             <label class="field-label range-label" for="timeline-width">Độ dài thanh <output id="timeline-width-value">100%</output></label>
             <input class="settings-range" id="timeline-width" type="range" min="40" max="100" step="1" value="100">

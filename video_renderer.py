@@ -8,7 +8,8 @@ import shutil
 
 from config import customize_timeline, run_tool, timestamp
 from reactive_spectrum import stream_spectrum
-from techno_visualizer import stream_techno_overlay
+from techno_visualizer import stream_techno_overlay, bottom_strip_height, overlay_geometry_for_style
+from veed_styles_core import normalize_beat_style
 
 
 def render_layout(style: str, fps: int, output_height: int = 1080,
@@ -29,6 +30,20 @@ def elapsed_expression(hours: bool) -> str:
     m = r"%{eif\:mod(floor(t/60),60)\:d\:2}"
     s = r"%{eif\:mod(floor(t),60)\:d\:2}"
     return (h + r"\:" if hours else "") + m + r"\:" + s
+
+
+def techno_background(width: int, height: int, effect: str, shake: float):
+    """One source for the exported and live-preview background layers."""
+    rest_w, rest_h = round(width * 1.025 / 2) * 2, round(height * 1.025 / 2) * 2
+    peak = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.125}.get(effect, 1.12)
+    zoom = 1.025 + (peak - 1.025) * max(0, shake)
+    peak_w, peak_h = round(width * zoom / 2) * 2, round(height * zoom / 2) * 2
+    factor = {"pulse": 1., "glitch": 1.45, "dream": .42, "strobe": .8}.get(effect, 1.)
+    offset = round((18 if effect == "mix" else 8) * max(0, shake) * factor)
+    rest = (f"scale={rest_w}:{rest_h}:flags=lanczos,crop={width}:{height}:(iw-ow)/2:(ih-oh)/2,"
+            "eq=brightness=0:contrast=1.04")
+    peak = f"scale={peak_w}:{peak_h}:flags=lanczos,eq=brightness=0.25:contrast=1.2:saturation=1.25"
+    return rest, peak, offset
 
 
 def build_filter(total: float, color: tuple[int, int, int], particles: bool = False,
@@ -61,22 +76,30 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
     base += f"format={'yuv420p' if techno else 'rgba' if particles else 'yuv420p'},setsar=1"
     loop = f"loop=loop=-1:size=1:start=0,setpts=N/({L.fps}*TB)"
     if techno:
-        rest_w, rest_h = round(L.width * 1.025 / 2) * 2, round(L.height * 1.025 / 2) * 2
-        effect_zoom = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.125}.get(techno_effect, 1.12)
-        effect_zoom = 1.025 + (effect_zoom - 1.025) * max(0, techno_shake)
-        shake_factor = {"pulse": 1.0, "glitch": 1.45, "dream": .42, "strobe": .8}.get(techno_effect, 1.0)
-        peak_w, peak_h = round(L.width * effect_zoom / 2) * 2, round(L.height * effect_zoom / 2) * 2
-        shake_px = round((18 if techno_effect == "mix" else 8) * max(0, techno_shake) * shake_factor)
-        parts = [base + ",split[reststill][peakstill]",
-                 f"[reststill]scale={rest_w}:{rest_h}:flags=lanczos,crop={L.width}:{L.height}:(iw-ow)/2:(ih-oh)/2,"
-                 f"eq=brightness=0:contrast=1.04,{loop}[restbg]",
-                 f"[peakstill]scale={peak_w}:{peak_h}:flags=lanczos,eq=brightness=0.25:contrast=1.2:saturation=1.25,"
-                 f"{loop}[peakscaled]",
-                 f"[peakscaled]format=yuv444p,crop={L.width}:{L.height}:(iw-ow)/2+{shake_px}*sin(t*37):(ih-oh)/2+{shake_px}*sin(t*43):exact=1,"
-                 f"format=yuv420p[peakbg]",
-                 "[4:v]split[techsrc][pulsesrc]",
-                 f"[pulsesrc]crop=1:1:0:0,format=gbrap,extractplanes=g,scale={L.width}:{L.height}:flags=neighbor,format=gray[pulse]",
-                 "[restbg][peakbg][pulse]maskedmerge[reactivebg]"]
+        rest_filter, peak_filter, shake_px = techno_background(L.width, L.height, techno_effect, techno_shake)
+        if shake_px == 0:
+            parts = [base + ",split[reststill][peakstill]",
+                     f"[reststill]{rest_filter},{loop}[restbg]",
+                     f"[peakstill]{peak_filter},crop={L.width}:{L.height}:(iw-ow)/2:(ih-oh)/2,{loop}[peakbg]",
+                     "[4:v]format=rgba,split[techsrc][pulsesrc]",
+                     "[pulsesrc]crop=1:1:0:0,format=gbrap,extractplanes=g,split=3[py][pu][pv]",
+                     f"[py]scale={L.width}:{L.height}:flags=neighbor[pym]",
+                     f"[pu]scale={L.width//2}:{L.height//2}:flags=neighbor[pum]",
+                     f"[pv]scale={L.width//2}:{L.height//2}:flags=neighbor[pvm]",
+                     "[pym][pum][pvm]mergeplanes=0x001020:yuv420p[pulse]",
+                     "[restbg][peakbg][pulse]maskedmerge[reactivebg]"]
+        else:
+            parts = [base + ",split[reststill][peakstill]",
+                     f"[reststill]{rest_filter},{loop}[restbg]",
+                     f"[peakstill]{peak_filter},{loop}[peakscaled]",
+                     f"[peakscaled]crop={L.width}:{L.height}:(iw-ow)/2+{shake_px}*sin(t*37):(ih-oh)/2+{shake_px}*sin(t*43)[peakbg]",
+                     "[4:v]format=rgba,split[techsrc][pulsesrc]",
+                     "[pulsesrc]crop=1:1:0:0,format=gbrap,extractplanes=g,split=3[py][pu][pv]",
+                     f"[py]scale={L.width}:{L.height}:flags=neighbor[pym]",
+                     f"[pu]scale={L.width//2}:{L.height//2}:flags=neighbor[pum]",
+                     f"[pv]scale={L.width//2}:{L.height//2}:flags=neighbor[pvm]",
+                     "[pym][pum][pvm]mergeplanes=0x001020:yuv420p[pulse]",
+                     "[restbg][peakbg][pulse]maskedmerge[reactivebg]"]
         if particles:
             parts += ["[reactivebg]format=rgba[base]",
                       f"[5:v]fps={L.fps},scale={L.width}:{L.height}:force_original_aspect_ratio=increase,"
@@ -121,13 +144,10 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
             f"y={L.timer_y - strip_y}:fontsize={L.timer_size}:fontcolor={elapsed_color}"
         )
     if techno:
-        bottom_beat = techno_effect == "mix" or techno_beat_style != "classic"
-        hud_width = L.width if bottom_beat else max(2, round(L.width * .60 / 2) * 2)
-        hud_height = max(2, round(L.height * .40 / 2) * 2)
-        hud_x = (L.width - hud_width) // 2
-        hud_y = L.height - hud_height if bottom_beat else round((L.height * .76 - hud_height * .76) / 2) * 2
+        effective_style = normalize_beat_style(techno_beat_style, techno_effect)
+        geom = overlay_geometry_for_style(effective_style, L.width, L.height)
         parts += ["[1:a]anull[aout]", "[techsrc]format=yuva420p[techhud]",
-                  f"[background][techhud]overlay={hud_x}:{hud_y}:format=yuv420[withwave]"]
+                  f"[background][techhud]overlay={geom.overlay_x}:{geom.overlay_y}:format=yuv420[withwave]"]
     elif alpha_wave:
         width = L.wave_w // 2 if compact_wave else L.wave_w
         parts += [f"color=c={theme}:s={width}x{L.wave_h}:r={L.fps},format=yuv420p[wavecolor]",
@@ -177,7 +197,7 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
                   f"[composite][introcard]overlay={L.card_x}:{L.card_y}:format=yuv420:"
                   "eof_action=pass:repeatlast=0:shortest=0:enable='lt(t,2)'[vout]"]
     else:
-        parts.append("[composite]null[vout]")
+        parts.append("[composite]setsar=1[vout]")
     return ";\n".join(parts)
 
 
@@ -250,18 +270,20 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                          visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side,
                          intro_frames is not None, techno_beat_style)
     wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
-    bottom_beat = techno_effect == "mix" or techno_beat_style != "classic"
-    hud_width = L.width if bottom_beat else max(2, round(L.width * .60 / 2) * 2)
-    hud_height = max(2, round(L.height * .40 / 2) * 2)
+    effective_style = normalize_beat_style(techno_beat_style, techno_effect)
+    geom = overlay_geometry_for_style(effective_style, L.width, L.height)
     graph_path = work / "render.ffgraph"
     graph_path.write_text(graph, encoding="utf-8")
+    # Full-frame Techno blending benefits from more filter workers. Reserve
+    # roughly half the logical CPUs for encoding/audio and cap scheduling overhead.
+    filter_threads = min(12, max(2, os.cpu_count() or 4)) if visualizer_mode == "techno" else 2
     command = [ffmpeg, "-hide_banner", "-loglevel", "info", "-nostdin", "-y",
-               "-filter_complex_threads", "2", "-framerate", str(L.fps),
+               "-filter_complex_threads", str(filter_threads), "-framerate", str(L.fps),
                "-i", str(base), "-i", str(audio), "-framerate", str(L.fps),
                "-i", str(work / "playhead.png"), "-framerate", str(L.fps),
                "-i", str(work / "progress-mask.png"),
-               "-f", "rawvideo", "-pixel_format", "rgba" if visualizer_mode == "techno" else "gray",
-               "-video_size", f"{hud_width}x{hud_height}" if visualizer_mode == "techno" else f"{wave_width}x{L.wave_h}",
+               "-f", "rawvideo", "-pixel_format", geom.pixel_format if visualizer_mode == "techno" else "gray",
+               "-video_size", f"{geom.pipe_w}x{geom.pipe_h}" if visualizer_mode == "techno" else f"{wave_width}x{L.wave_h}",
                "-framerate", str(L.fps), "-i", "pipe:0"]
     if particles:
         command += ["-stream_loop", "-1", "-i", str(particles)]
@@ -270,28 +292,51 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     # The bounded graph contains no user paths; pass as one argv item. FFmpeg 9
     # removed the older -filter_complex_script option. Keep a copy for diagnosis.
     command += ["-filter_complex", graph, "-map", "[vout]", "-map", "[aout]"]
-    if encoder == "h264_amf":
+    bounded_mix = visualizer_mode == "techno" and render_preset in {"fast", "balanced"}
+    mix_target = "10M" if render_preset == "balanced" else "6M"
+    mix_maxrate = "12M" if render_preset == "balanced" else "8M"
+    mix_buffer = "24M" if render_preset == "balanced" else "16M"
+    if encoder == "h264_amf" and bounded_mix:
+        command += ["-c:v", encoder, "-quality", "balanced" if render_preset == "balanced" else "speed",
+                    "-rc", "vbr_peak", "-b:v", mix_target, "-maxrate", mix_maxrate, "-bufsize", mix_buffer]
+    elif encoder == "h264_amf":
         command += ["-c:v", encoder, "-quality", "balanced" if render_preset == "balanced" else "speed",
                     "-rc", "cqp", "-qp_i", "20", "-qp_p", "22"]
     elif encoder == "h264_nvenc":
         command += ["-c:v", encoder, "-preset", "p4" if render_preset == "balanced" else "p2",
                     "-b:v", "4M" if render_preset == "draft" else "6M"]
+        if bounded_mix:
+            command[command.index("-b:v") + 1] = mix_target
+            command += ["-maxrate", mix_maxrate, "-bufsize", mix_buffer]
     else:
-        command += ["-c:v", "libx264", "-preset", "veryfast" if render_preset == "balanced" else "ultrafast",
-                    "-tune", "stillimage", "-crf", "20" if render_preset == "balanced" else "23"]
+        # Full-frame beat motion is expensive to store with ultrafast (no
+        # CABAC/B-frames). Compress Mix efficiently without lowering resolution,
+        # frame rate or changing the effect graph. CRF is not a size guarantee.
+        compact_mix = visualizer_mode == "techno" and render_preset in {"fast", "balanced"}
+        command += ["-c:v", "libx264", "-preset", "veryfast" if compact_mix or render_preset == "balanced" else "ultrafast",
+                    "-threads", str(min(8, max(2, os.cpu_count() or 4))),
+                    "-crf", "20" if render_preset == "balanced" else "22" if compact_mix else "23"]
+        if bounded_mix:
+            # Bound complex full-frame motion even when Auto falls back to CPU.
+            # VBV limits bursts over the buffer interval, not each frame's size.
+            command += ["-maxrate", mix_maxrate, "-bufsize", mix_buffer]
     partial = work / "render.mp4"
     if progress_file:
         command += ["-progress", str(progress_file), "-stats_period", "1"]
     command += ["-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                "-colorspace", "smpte170m", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                 "-pix_fmt", "yuv420p", "-r", str(L.fps), "-t", f"{render_duration:.9f}",
                 "-shortest", "-movflags", "+faststart", str(partial)]
     print(f"Rendering {render_duration:.2f}s; FFmpeg log: {work / 'ffmpeg.log'}", flush=True)
     if visualizer_mode == "techno":
         writer = lambda pipe: stream_techno_overlay(pipe, audio, ffmpeg, render_duration,
-                                                     hud_width, hud_height, L.width, font,
+                                                     geom.hud_w, geom.hud_h, L.width, font,
                                                      techno_text, techno_color, techno_bounce,
                                                      techno_sensitivity, L.fps, work / "spectrum.log",
-                                                     techno_effect, techno_shake, techno_beat_style)
+                                                     techno_effect, techno_shake, techno_beat_style,
+                                                     compact_bottom=geom.compact_bottom,
+                                                     palette_bottom=(geom.pixel_format == "pal8"),
+                                                     canvas_height=L.height)
     else:
         writer = lambda pipe: stream_spectrum(pipe, audio, ffmpeg, render_duration,
                                                wave_width, L.wave_h, color, L.fps,

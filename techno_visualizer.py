@@ -11,6 +11,38 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from reactive_spectrum import BeatSpectrum, SAMPLE_RATE, _stop
+from veed_styles_core import (
+    VEED_BAR_STYLE_IDS,
+    VEED_WAVE_STYLE_IDS,
+    bottom_strip_height,
+    create_veed_buffers,
+    derive_veed_palette,
+    inclusive_rect,
+    is_veed_style,
+    normalize_beat_style,
+    overlay_geometry_for_style,
+    render_veed_style as _fallback_render_veed_style,
+    round_half_up,
+)
+
+try:
+    from veed_bars_styles import render_veed_bar_style
+except ImportError:
+    render_veed_bar_style = None
+
+try:
+    from veed_wave_styles import render_veed_wave_style
+except ImportError:
+    render_veed_wave_style = None
+
+
+def dispatch_veed_style(img: Image.Image, draw: ImageDraw.ImageDraw, style_id: str, frame_state: dict) -> None:
+    if style_id in VEED_BAR_STYLE_IDS and render_veed_bar_style is not None:
+        render_veed_bar_style(img, draw, style_id, frame_state)
+    elif style_id in VEED_WAVE_STYLE_IDS and render_veed_wave_style is not None:
+        render_veed_wave_style(img, draw, style_id, frame_state)
+    else:
+        _fallback_render_veed_style(img, draw, style_id, frame_state)
 
 
 def _tinted(mask: Image.Image, color: tuple[int, int, int], strength: float = 1.0) -> Image.Image:
@@ -25,13 +57,21 @@ def _gradient_color(amount: float, accent: tuple[int, int, int]) -> tuple[int, i
     return tuple(round(channel + (255 - channel) * amount * .48) for channel in accent)
 
 
+def bottom_strip_height(height: int) -> int:
+    """Even-sized lossless transport crop, sized to fit the beat visualizer."""
+    fraction = .32 if height <= 120 else .68
+    return min(height, max(2, math.ceil((height * fraction + 4) / 2) * 2))
+
+
 def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: float,
                           width: int, height: int, canvas_width: int, font_path: Path,
                           text: str = "TECHNO MIX", accent: tuple[int, int, int] = (57, 255, 20),
                           bounce: float = 1.0, sensitivity: float = 1.0,
                           fps: int = 30, log: Path | None = None,
                           effect: str = "pulse", shake: float = .65,
-                          beat_style: str = "classic") -> None:
+                          beat_style: str = "classic", compact_bottom: bool = False,
+                          palette_bottom: bool = False,
+                          canvas_height: int | None = None) -> None:
     """Decode one audio hop at a time and emit a transparent, compact HUD frame."""
     import tempfile
 
@@ -43,42 +83,57 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
     profile = profiles.get(effect, profiles["pulse"])
     width += width % 2
     height += height % 2
-    font_size = max(16, round(canvas_width * .052))
-    font = ImageFont.truetype(str(font_path), font_size)
-    tracking = max(1, round(font_size * .08))
-    glyph_width = sum(font.getlength(char) for char in text) + tracking * max(0, len(text) - 1)
-    while glyph_width > width * .84 and font_size > 18:
-        font_size -= 2
+    resolved_canvas_height = canvas_height if canvas_height is not None else (
+        round_half_up(canvas_width * 9 / 16) if canvas_width >= 640 else height
+    )
+    bottom_beat = effect == "mix" or beat_style != "classic"
+    if not bottom_beat:
+        font_size = max(16, round(canvas_width * .052))
         font = ImageFont.truetype(str(font_path), font_size)
         tracking = max(1, round(font_size * .08))
         glyph_width = sum(font.getlength(char) for char in text) + tracking * max(0, len(text) - 1)
-    text_width = min(width * .92, glyph_width)
-    spectrum_width = min(width * .78, text_width * 1.12)
-    step = spectrum_width / 56
-    bar_width = max(2.5, step * .52)
-    max_height = font_size * .86
-    center_x, center_y = width / 2, height * .76
-    top_y, bottom_y = center_y - font_size * .72, center_y + font_size * .72
+        while glyph_width > width * .84 and font_size > 18:
+            font_size -= 2
+            font = ImageFont.truetype(str(font_path), font_size)
+            tracking = max(1, round(font_size * .08))
+            glyph_width = sum(font.getlength(char) for char in text) + tracking * max(0, len(text) - 1)
+        text_width = min(width * .92, glyph_width)
+        spectrum_width = min(width * .78, text_width * 1.12)
+        step = spectrum_width / 56
+        bar_width = max(2.5, step * .52)
+        max_height = font_size * .86
+        center_x, center_y = width / 2, height * .76
+        top_y, bottom_y = center_y - font_size * .72, center_y + font_size * .72
 
-    text_mask = Image.new("L", (width, height))
-    text_draw = ImageDraw.Draw(text_mask)
-    x = center_x - glyph_width / 2
-    for char in text:
-        text_draw.text((round(x), round(center_y - font_size * .52)), char, font=font, fill=255)
-        x += font.getlength(char) + tracking
-    outer_glow = _tinted(text_mask.filter(ImageFilter.GaussianBlur(28)), accent, .78)
-    pulse_glow = _tinted(text_mask.filter(ImageFilter.GaussianBlur(54)), accent, .88)
-    rim_glow = _tinted(text_mask.filter(ImageFilter.GaussianBlur(12)), accent, .8)
-    highlight = tuple(round(channel + (255 - channel) * .48) for channel in accent)
-    core_color = tuple(round(channel + (255 - channel) * .25) for channel in accent)
-    rim = _tinted(text_mask.filter(ImageFilter.MaxFilter(3)), highlight, .9)
-    core = _tinted(text_mask, core_color, 1)
-    gradient_top = Image.new("RGBA", (width, height))
-    gradient_bottom = Image.new("RGBA", (width, height))
-    gradient_top_draw, gradient_bottom_draw = ImageDraw.Draw(gradient_top), ImageDraw.Draw(gradient_bottom)
-    for row in range(height):
-        gradient_top_draw.line((0, row, width, row), fill=(*_gradient_color((top_y-row)/max_height, accent), 255))
-        gradient_bottom_draw.line((0, row, width, row), fill=(*_gradient_color((row-bottom_y)/max_height, accent), 255))
+        text_mask = Image.new("L", (width, height))
+        text_draw = ImageDraw.Draw(text_mask)
+        x = center_x - glyph_width / 2
+        for char in text:
+            text_draw.text((round(x), round(center_y - font_size * .52)), char, font=font, fill=255)
+            x += font.getlength(char) + tracking
+        outer_glow = _tinted(text_mask.filter(ImageFilter.GaussianBlur(28)), accent, .78)
+        pulse_glow = _tinted(text_mask.filter(ImageFilter.GaussianBlur(54)), accent, .88)
+        rim_glow = _tinted(text_mask.filter(ImageFilter.GaussianBlur(12)), accent, .8)
+        highlight = tuple(round(channel + (255 - channel) * .48) for channel in accent)
+        core_color = tuple(round(channel + (255 - channel) * .25) for channel in accent)
+        rim = _tinted(text_mask.filter(ImageFilter.MaxFilter(3)), highlight, .9)
+        core = _tinted(text_mask, core_color, 1)
+        gradient_top = Image.new("RGBA", (width, height))
+        gradient_bottom = Image.new("RGBA", (width, height))
+        gradient_top_draw, gradient_bottom_draw = ImageDraw.Draw(gradient_top), ImageDraw.Draw(gradient_bottom)
+        for row in range(height):
+            gradient_top_draw.line((0, row, width, row), fill=(*_gradient_color((top_y-row)/max_height, accent), 255))
+            gradient_bottom_draw.line((0, row, width, row), fill=(*_gradient_color((row-bottom_y)/max_height, accent), 255))
+
+    # Pre-allocate reusable RGBA buffer for VEED styles (zero-copy to pipe).
+    veed_rgba_buf = np.zeros((height, width, 4), dtype=np.uint8) if bottom_beat else None
+    veed_rgba_view = memoryview(veed_rgba_buf) if veed_rgba_buf is not None else None
+    if veed_rgba_buf is not None:
+        veed_frame = Image.frombuffer("RGBA", (width, height), veed_rgba_buf.data, "raw", "RGBA", 0, 1)
+        veed_frame.readonly = 0
+        veed_draw = ImageDraw.Draw(veed_frame, "RGBA")
+    else:
+        veed_frame = veed_draw = None
 
     rng = random.Random(613)
     particles = [{"x": rng.random(), "y": rng.random(), "r": 1.5 + rng.random() * 4.5,
@@ -90,9 +145,19 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
     spectrum = BeatSpectrum(sample_rate=SAMPLE_RATE, fps=fps, transient=False)
     previous_kick = pulse = kick_average = 0.0
     bottom_smooth = np.zeros(32, dtype=np.float32)
+    veed_buffers = create_veed_buffers()
+    veed_palette = derive_veed_palette(accent)
     last_beat_frame = -fps
     frame_count = math.ceil(duration * fps)
     position = 0
+    band_indices = np.clip(np.round(2 + (np.arange(32) / 31.0) ** 1.35 * (len(spectrum.values) - 3)),
+                           0, len(spectrum.values) - 1).astype(int)
+    center_kick = np.cos(np.linspace(0, np.pi / 2, 32).astype(np.float32))
+    center_kick_mirror = (center_kick * (1.0 - 0.35 * (np.arange(32, dtype=np.float32) / 31.0))).astype(np.float32)
+    # Raw pal8 carries exact BGRA colors, not a lossy image quantization.
+    palette = bytearray(1024)
+    palette[4:8] = bytes((*accent[::-1], 240))
+    palette[8:12] = bytes((*accent[::-1], 255))
     with (log.open("w+b") if log else tempfile.TemporaryFile()) as errors:
         decoder = subprocess.Popen([ffmpeg, "-v", "error", "-nostdin", "-i", str(audio),
                                     "-t", f"{duration:.9f}", "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
@@ -111,10 +176,11 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 if len(chunks) < expected:
                     chunks.extend(b"\0" * (expected - len(chunks)))
                 samples = np.frombuffer(chunks, dtype="<f4")
+                rms = spectrum.last_rms
                 values = spectrum.update(samples, 1.0)
                 position = next_position
 
-                magnitudes = np.abs(np.fft.rfft(spectrum.history * spectrum.window)) * spectrum.window_scale
+                magnitudes = spectrum.last_magnitudes
                 # Linear bass energy preserves kick transients even in loud,
                 # compressed masters where log-frequency values saturate.
                 kick = min(1.0, float(np.sqrt(np.sum(magnitudes[2:9] ** 2))) * 3)
@@ -129,36 +195,102 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 kick_average += (kick-kick_average)*(1-math.exp(-1/(fps*.35)))
                 previous_kick = kick
 
-                if effect == "mix" or beat_style != "classic":
-                    # Full-width beat strip leaves the supplied artwork unobscured.
-                    style = "blocks" if beat_style == "classic" else beat_style
-                    # Match the center-out frequency order used by the browser.
-                    raw_bars = np.array([values[min(len(values)-1, round((i/31)**1.7*(len(values)-1)))]
-                                         for i in range(32)])
-                    raw_bars = np.clip(raw_bars*sensitivity,0,1)
-                    target = np.clip(raw_bars**1.45*(.30+pulse*1.1)+pulse*.12,0,1)
-                    coefficients = 1-np.where(target>bottom_smooth,.1,.45)**(30/fps)
-                    bottom_smooth += (target-bottom_smooth)*coefficients
-                    frame = Image.new("RGBA", (width, height))
+                if bottom_beat:
+                    # Full-width or centered HUD beat overlay leaves artwork unobscured.
+                    style = normalize_beat_style(beat_style, effect)
+                    if is_veed_style(style):
+                        veed_rgba_buf.fill(0)
+                        frame_state = {
+                            "values48": values,
+                            "kick_pulse": pulse,
+                            "rms": rms,
+                            "bounce": bounce,
+                            "sensitivity": sensitivity,
+                            "accent": accent,
+                            "palette": veed_palette,
+                            "width": width,
+                            "height": height,
+                            "canvas_width": canvas_width,
+                            "canvas_height": resolved_canvas_height,
+                            "hud_rect": (0, 0, width, height),
+                            "frame_index": frame_index,
+                            "fps": fps,
+                            "dt": 1.0 / max(1, fps),
+                            "buffers": veed_buffers,
+                        }
+                        dispatch_veed_style(veed_frame, veed_draw, style, frame_state)
+                        veed_rgba_buf[0, 0] = (0, round(pulse * 255), 0, 0)
+                        pipe.write(veed_rgba_view)
+                        continue
+
+                    is_mirror = style == "mirror"
+                    frame = Image.new("L" if palette_bottom else "RGBA", (width, height))
                     draw = ImageDraw.Draw(frame)
-                    heights = np.maximum(3, np.concatenate((bottom_smooth[::-1], bottom_smooth)) * height * .25)
-                    step, baseline = width / 64, height - 3
+
+                    # Match the center-out frequency order used by the browser.
+                    raw_bars = np.clip(values[band_indices] * sensitivity, 0, 1)
+                    center_curve = center_kick_mirror if is_mirror else (center_kick * (1.0 - 0.25 * (np.arange(32, dtype=np.float32) / 31.0)))
+                    perceptual = raw_bars ** (1.12 if is_mirror else 0.95)
+                    beat_mult = (0.28 if is_mirror else 0.30) + pulse * (0.50 * center_curve + 0.10) * bounce
+                    transient_kick = pulse * ((0.12 if is_mirror else 0.15) * center_curve * bounce)
+                    val = perceptual * beat_mult + transient_kick
+                    knee = 0.75
+                    excess = np.maximum(0, val - knee)
+                    denom = 0.35 + 0.25 * bounce
+                    target = np.clip(np.where(val > knee, knee + (1.0 - knee) * np.tanh(excess / denom), val), 0, 1)
+                    attack_factor = 0.03
+                    decay_factor = 0.68 if is_mirror else 0.58
+                    coefficients = 1 - np.where(target > bottom_smooth, attack_factor, decay_factor) ** (30 / fps)
+                    bottom_smooth += (target - bottom_smooth) * coefficients
+                    bottom_smooth[bottom_smooth < 0.0005] = 0
+                    scale = 0.25
+                    res_scale = (resolved_canvas_height / 1080.0) if height > 120 else 1.0
+                    heights = np.maximum(3, np.concatenate((bottom_smooth[::-1], bottom_smooth)) * height * scale)
+                    step = width / 64
+                    baseline = height - (max(2, round_half_up(3 * res_scale)) if height > 120 else 3)
+                    gap = max(1, round_half_up(3 * res_scale)) if height > 120 else 3
+                    margin = max(1, round_half_up(2 * width / 1920.0))
+                    line_w = max(1, round_half_up(3 * res_scale)) if height > 120 else 3
                     if style == "wave":
-                        draw.line([((i+.5)*step, baseline-float(h)) for i, h in enumerate(heights)],
-                                  fill=(*accent, 255), width=3)
+                        draw.line([((i + .5) * step, baseline - float(h)) for i, h in enumerate(heights)],
+                                  fill=2 if palette_bottom else (*accent, 255), width=line_w)
                     else:
                         for i, extent in enumerate(heights):
-                            x, bar_w = i*step+2, max(2, step-4)
                             if style == "blocks":
-                                unit = max(5, height*.022)
-                                for row in range(max(1, math.ceil(extent/unit))):
-                                    top = baseline-(row+1)*unit
-                                    draw.rectangle((x, top, x+bar_w, top+unit-3), fill=(*accent, 240))
+                                x, bar_w = i * step + margin, max(2, step - 2 * margin)
+                                unit = max(5, round(height * 0.022))
+                                for row in range(max(1, math.ceil(extent / unit))):
+                                    top = baseline - (row + 1) * unit
+                                    draw.rectangle(inclusive_rect(x, top, bar_w, unit - gap),
+                                                   fill=1 if palette_bottom else (*accent, 240))
+                            elif style == "mirror":
+                                bar_w = max(2, int(step - 8))
+                                if i < 32:
+                                    x = round(i * step + (step - bar_w) / 2)
+                                else:
+                                    mx = round((63 - i) * step + (step - bar_w) / 2)
+                                    x = width - mx - bar_w
+                                center_y = height * 0.85
+                                top_i = round_half_up(center_y - extent / 2)
+                                h_i = max(1, round_half_up(extent))
+                                radius = min(bar_w // 2, max(1, h_i // 2))
+                                draw.rounded_rectangle((x, top_i, x + bar_w - 1, top_i + h_i - 1),
+                                                       radius=radius,
+                                                       fill=1 if palette_bottom else (*accent, 240))
                             else:
-                                top = height*.85-extent/2 if style == "mirror" else baseline-extent
-                                draw.rectangle((x, top, x+bar_w, top+extent), fill=(*accent, 240))
-                    frame.putpixel((0, 0), (0, round(pulse * 255), 0, 0))
+                                x, bar_w = i * step + margin, max(2, step - 2 * margin)
+                                top = baseline - extent
+                                draw.rectangle(inclusive_rect(x, top, bar_w, extent),
+                                               fill=1 if palette_bottom else (*accent, 240))
+                    if compact_bottom:
+                        # Retain original drawing coordinates and pixels; omit only
+                        # empty rows from the pipe. FFmpeg places this strip lower.
+                        frame = frame.crop((0, height-bottom_strip_height(height), width, height))
+                    frame.putpixel((0, 0), 3 if palette_bottom else (0, round(pulse * 255), 0, 0))
                     pipe.write(frame.tobytes())
+                    if palette_bottom:
+                        palette[12:16] = bytes((0, round(pulse * 255), 0, 0))
+                        pipe.write(palette)
                     continue
 
                 frame = Image.new("RGBA", (width, height), (0, 0, 0, 0))

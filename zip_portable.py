@@ -13,7 +13,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 APP_FILES = (
-    "config.py", "audio_processor.py", "layout_builder.py", "intro_animator.py", "video_renderer.py", "reactive_spectrum.py", "techno_visualizer.py",
+    "config.py", "audio_processor.py", "layout_builder.py", "intro_animator.py", "video_renderer.py", "reactive_spectrum.py",
+    "veed_styles_core.py", "veed_bars_styles.py", "veed_wave_styles.py", "techno_visualizer.py",
     "main.py", "web_server.py", "web_store.py", "web_resources.py", "web_worker.py", "zip_portable.py",
     "START.cmd", "start-web.cmd", "run.cmd", "ZIP_LAI.cmd", "README.md", "VALIDATION.md",
     "requirements.txt", "requirements-dev.txt", "requirements-lock-win-py311.txt",
@@ -43,7 +44,7 @@ def digest(path: Path) -> str:
 def preflight(root: Path) -> dict:
     """Import using only the bundled interpreter and verify module origins."""
     root = root.resolve()
-    required = ("web_resources.py", "intro_animator.py", "techno_visualizer.py", ".runtime/python/python311._pth")
+    required = ("web_resources.py", "intro_animator.py", "techno_visualizer.py", "veed_styles_core.py", ".runtime/python/python311._pth")
     for name in required:
         if not (root / name).is_file():
             raise ValueError("Incomplete portable runtime: missing " + name)
@@ -52,7 +53,11 @@ import importlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1]).resolve()
 assert pathlib.Path(sys.executable).resolve().is_relative_to(root), sys.executable
 origins = {}
-for name in ('fastapi', 'starlette', 'uvicorn', 'PIL', 'numpy', 'web_server', 'web_resources', 'web_worker', 'video_renderer', 'intro_animator', 'techno_visualizer'):
+modules = ['fastapi', 'starlette', 'uvicorn', 'PIL', 'numpy', 'web_server', 'web_resources', 'web_worker', 'video_renderer', 'intro_animator', 'veed_styles_core', 'techno_visualizer']
+for optional in ('veed_bars_styles', 'veed_wave_styles'):
+    if (root / f'{optional}.py').is_file():
+        modules.append(optional)
+for name in modules:
     module = importlib.import_module(name)
     path = pathlib.Path(module.__file__).resolve()
     assert path.is_relative_to(root), (name, str(path))
