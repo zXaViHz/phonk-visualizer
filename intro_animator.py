@@ -38,8 +38,8 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
     font = lambda size: ImageFont.truetype(str(font_path), size)
     aura_clip = Image.new("L", (w, h), 0)
     mid = w // 2
-    ImageDraw.Draw(aura_clip).rectangle((0, 0, mid + 42, h) if side == "right" else (mid - 42, 0, w - 1, h), fill=255)
-    aura_clip = aura_clip.filter(ImageFilter.GaussianBlur(20))
+    ImageDraw.Draw(aura_clip).rectangle((0, 0, mid + 40, h) if side == "right" else (mid - 40, 0, w - 1, h), fill=255)
+    aura_clip = aura_clip.filter(ImageFilter.GaussianBlur(18))
     frames = work / "intro_frames"
     frames.mkdir(exist_ok=True)
     total_label = timestamp(total_seconds, total_seconds >= 3600)
@@ -63,9 +63,11 @@ def generate_intro_frames(clean_card: Path, work: Path, font_path: Path,
             aura_font = font(300)
             aura_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
             box = aura_draw.textbbox((0, 0), heading, font=aura_font)
-            glyph = Image.new("RGBA", (box[2] - box[0] + 4, box[3] - box[1] + 4), (0, 0, 0, 0))
-            ImageDraw.Draw(glyph).text((2 - box[0], 2 - box[1]), heading,
+            glyph = Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), (0, 0, 0, 0))
+            ImageDraw.Draw(glyph).text((-box[0], -box[1]), heading, font=aura_font,
                                        fill=(255, 255, 255, aura_alpha))
+            if glyph.width > 1080:
+                glyph = glyph.resize((1080, glyph.height), Image.Resampling.LANCZOS)
             heading_center = round(w * (.25 if text_left else .75))
             target_x = heading_center - glyph.width // 2
             target_x += round((220 if text_left else -220) * (1 - aura_p))

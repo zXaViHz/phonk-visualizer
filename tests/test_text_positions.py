@@ -55,6 +55,39 @@ class IndependentTextPositionsTests(unittest.TestCase):
         values=Settings(title_offset_y=-100,subtitle_offset_y=120).model_dump()
         self.assertEqual((values['title_offset_y'],values['subtitle_offset_y']),(-100,120))
 
+    def test_heading_animates_and_settles_in_intro_frames(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = root / 'source.png'
+            Image.new('RGB', (1920, 1080), 'black').save(image)
+            font = find_font()
+            work = root / 'heading_test'
+            work.mkdir()
+            base_path = build_layout(image, work, font, (255, 0, 0), style='youtube',
+                                     heading='AURA', brand='MAIN', subtitle='SUB',
+                                     heading_opacity=0.50, composition_side='right')
+            self.assertTrue((work / 'intro_card_clean.png').is_file())
+            frames = generate_intro_frames(work / 'intro_card_clean.png', work, font,
+                                           'MAIN', 'SUB', 'AURA', (255, 0, 0), 'right', 60,
+                                           heading_opacity=0.50, show_bar=False, show_times=False)
+            self.assertIsNotNone(frames)
+            # Frame 0 has opacity 0 for heading
+            with Image.open(frames / 'frame_000.png') as f0, Image.open(work / 'intro_card_clean.png') as clean:
+                p0 = np.asarray(f0.convert('RGB'))
+                pc = np.asarray(clean.convert('RGB'))
+                # Heading area should be virtually identical to clean card at frame 0
+                heading_area_diff_f0 = np.abs(p0[100:300, :700].astype(int) - pc[100:300, :700].astype(int))
+                self.assertLess(heading_area_diff_f0.max(), 5)
+
+            # Frame 59 has heading fully visible and animated into place
+            with Image.open(frames / 'frame_059.png') as f59, Image.open(work / 'intro_card_clean.png') as clean:
+                p59 = np.asarray(f59.convert('RGB'))
+                pc = np.asarray(clean.convert('RGB'))
+                heading_diff = np.abs(p59[100:300, :700].astype(int) - pc[100:300, :700].astype(int))
+                # Heading should be clearly visible with significant diff against clean card
+                self.assertGreater(heading_diff.max(), 100)
+                self.assertGreater((heading_diff > 30).sum(), 10000)
+
 
 if __name__ == '__main__':
     unittest.main()
