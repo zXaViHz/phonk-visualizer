@@ -290,9 +290,9 @@ class TechnoMixTests(unittest.TestCase):
             self.assertLessEqual(peak_h, 190, f"VEED peak height exceeds headroom: {peak_h}")
 
     def test_veed_styles_registry_and_rgba_transport(self):
-        self.assertEqual(len(LEGACY_STYLE_IDS), 5)
+        self.assertEqual(len(LEGACY_STYLE_IDS), 6)
         self.assertEqual(len(VEED_STYLE_IDS), 15)
-        self.assertEqual(len(ALL_BEAT_STYLE_IDS), 20)
+        self.assertEqual(len(ALL_BEAT_STYLE_IDS), 21)
         for style in ALL_BEAT_STYLE_IDS:
             s = Settings(visualizer_mode="techno_mix", techno_beat_style=style)
             self.assertEqual(s.techno_beat_style, style)
@@ -300,6 +300,12 @@ class TechnoMixTests(unittest.TestCase):
             Settings(visualizer_mode="techno_mix", techno_beat_style="veed_bars")
 
         # Verify 1080p and 720p overlay geometry contracts
+        g_cyber_wave = overlay_geometry_for_style("cyber_wave", 1920, 1080)
+        self.assertEqual((g_cyber_wave.hud_w, g_cyber_wave.hud_h, g_cyber_wave.compact_bottom, g_cyber_wave.pixel_format),
+                         (1920, 432, False, "rgba"))
+        g_cyber = overlay_geometry_for_style("cyber_wave", 1920, 1080, effect="cyber")
+        self.assertEqual((g_cyber.hud_w, g_cyber.hud_h, g_cyber.hud_x, g_cyber.hud_y, g_cyber.pixel_format),
+                         (1920, 1080, 0, 0, "rgba"))
         g_classic = overlay_geometry_for_style("classic", 1920, 1080)
         self.assertEqual((g_classic.hud_w, g_classic.hud_h, g_classic.compact_bottom, g_classic.pixel_format),
                          (1152, 432, False, "rgba"))
@@ -394,6 +400,28 @@ class TechnoMixTests(unittest.TestCase):
                     "settings": {"visualizer_mode": "techno_mix", "techno_beat_style": "veed_bars"},
                 })
                 self.assertEqual(bad.status_code, 422)
+
+    @unittest.skipUnless(os.environ.get("FFPROBE_BINARY"), "FFprobe required")
+    def test_cyber_effect_and_cyber_wave_overlay(self):
+        from techno_visualizer import stream_techno_overlay
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "test.wav"
+            sr = 44100
+            t = np.arange(sr) / sr
+            samples = (np.sin(2 * np.pi * 100 * t) * 32767).astype("<i2")
+            with wave.open(str(audio), "wb") as out:
+                out.setparams((1, 2, sr, 0, "NONE", "not compressed"))
+                out.writeframes(samples.tobytes())
+
+            pipe = BytesIO()
+            stream_techno_overlay(pipe, audio, os.environ["FFMPEG_BINARY"], 0.5,
+                                  320, 180, 320, find_font(), fps=10, effect="cyber",
+                                  shake=0.65, beat_style="cyber_wave", compact_bottom=False)
+            data = pipe.getvalue()
+            self.assertEqual(len(data), 5 * 320 * 180 * 4)
+            frames = np.frombuffer(data, dtype=np.uint8).reshape(5, 180, 320, 4)
+            self.assertTrue(np.any(frames[:, 100:, :, 3] > 0))
+            self.assertTrue(np.any(frames[:, :50, :50, 3] > 0))
 
 
 if __name__ == "__main__":

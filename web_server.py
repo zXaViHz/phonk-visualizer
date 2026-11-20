@@ -65,9 +65,9 @@ class Settings(BaseModel):
     intro_animation: bool = True
     techno_text: str = Field(default="TECHNO MIX", min_length=1, max_length=40)
     techno_color: str = "#39FF14"
-    techno_effect: Literal["pulse", "glitch", "dream", "strobe", "mix"] = "pulse"
+    techno_effect: Literal["pulse", "glitch", "dream", "strobe", "mix", "cyber"] = "pulse"
     techno_beat_style: Literal[
-        "classic", "bars", "blocks", "wave", "mirror",
+        "classic", "bars", "blocks", "wave", "mirror", "cyber_wave",
         "veed_formation", "veed_trio_wave", "veed_formation_circle", "veed_simi",
         "veed_formation_thin_aligned", "veed_frequency_lines", "veed_formation_rounded",
         "veed_echo_lines", "veed_formation_aligned", "veed_formation_thin",
@@ -335,7 +335,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
             mode_techno = settings.visualizer_mode in {"techno", "techno_mix"}
             motion = None
             if mode_techno:
-                effect = "mix" if settings.visualizer_mode == "techno_mix" else settings.techno_effect
+                effect = "cyber" if (settings.visualizer_mode == "techno_mix" and settings.techno_effect == "cyber") else ("mix" if settings.visualizer_mode == "techno_mix" else settings.techno_effect)
                 from video_renderer import techno_background
                 from config import run_tool
                 rest, peak, offset = techno_background(1920, 1080, effect, settings.techno_shake)

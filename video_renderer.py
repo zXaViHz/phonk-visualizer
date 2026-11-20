@@ -35,14 +35,14 @@ def elapsed_expression(hours: bool) -> str:
 def techno_background(width: int, height: int, effect: str, shake: float):
     """One source for the exported and live-preview background layers."""
     rest_w, rest_h = round(width * 1.025 / 2) * 2, round(height * 1.025 / 2) * 2
-    peak = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.125}.get(effect, 1.12)
+    peak = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.125, "cyber": 1.14}.get(effect, 1.12)
     zoom = 1.025 + (peak - 1.025) * max(0, shake)
     peak_w, peak_h = round(width * zoom / 2) * 2, round(height * zoom / 2) * 2
-    factor = {"pulse": 1., "glitch": 1.45, "dream": .42, "strobe": .8}.get(effect, 1.)
-    offset = round((18 if effect == "mix" else 8) * max(0, shake) * factor)
+    factor = {"pulse": 1., "glitch": 1.45, "dream": .42, "strobe": .8, "cyber": 1.25}.get(effect, 1.)
+    offset = round((18 if effect in {"mix", "cyber"} else 8) * max(0, shake) * factor)
     rest = (f"scale={rest_w}:{rest_h}:flags=lanczos,crop={width}:{height}:(iw-ow)/2:(ih-oh)/2,"
             "eq=brightness=0:contrast=1.04")
-    peak = f"scale={peak_w}:{peak_h}:flags=lanczos,eq=brightness=0.25:contrast=1.2:saturation=1.25"
+    peak = f"scale={peak_w}:{peak_h}:flags=lanczos,eq=brightness=0.22:contrast=1.22:saturation=1.35"
     return rest, peak, offset
 
 
@@ -145,7 +145,7 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
         )
     if techno:
         effective_style = normalize_beat_style(techno_beat_style, techno_effect)
-        geom = overlay_geometry_for_style(effective_style, L.width, L.height)
+        geom = overlay_geometry_for_style(effective_style, L.width, L.height, techno_effect)
         parts += ["[1:a]anull[aout]", "[techsrc]format=yuva420p[techhud]",
                   f"[background][techhud]overlay={geom.overlay_x}:{geom.overlay_y}:format=yuv420[withwave]"]
     elif alpha_wave:
@@ -271,7 +271,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                          intro_frames is not None, techno_beat_style)
     wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
     effective_style = normalize_beat_style(techno_beat_style, techno_effect)
-    geom = overlay_geometry_for_style(effective_style, L.width, L.height)
+    geom = overlay_geometry_for_style(effective_style, L.width, L.height, techno_effect)
     graph_path = work / "render.ffgraph"
     graph_path.write_text(graph, encoding="utf-8")
     # Full-frame Techno blending benefits from more filter workers. Reserve

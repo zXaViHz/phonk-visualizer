@@ -57,6 +57,82 @@ def _gradient_color(amount: float, accent: tuple[int, int, int]) -> tuple[int, i
     return tuple(round(channel + (255 - channel) * amount * .48) for channel in accent)
 
 
+def _generate_lightning(p0: tuple[float, float], p1: tuple[float, float], seed: int, displace: float = 38.0) -> list[tuple[float, float]]:
+    rng = random.Random(seed)
+    pts = [p0, p1]
+    for _ in range(3):
+        new_pts = [pts[0]]
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            dist = math.hypot(dx, dy)
+            if dist > 0:
+                nx, ny = -dy / dist, dx / dist
+                offset = (rng.random() - 0.5) * displace
+                mid = ((a[0] + b[0]) / 2 + nx * offset, (a[1] + b[1]) / 2 + ny * offset)
+            else:
+                mid = a
+            new_pts.extend([mid, b])
+        pts = new_pts
+        displace *= 0.55
+    return pts
+
+
+def _draw_cyber_hud(draw: ImageDraw.ImageDraw, width: int, height: int, pulse: float, frame_index: int, fps: int) -> None:
+    s = min(width / 1920.0, height / 1080.0) if height > 200 else (width / 1920.0)
+    w_line = max(1, round_half_up(2 * s))
+    w_bold = max(2, round_half_up(3 * s))
+
+    a_cyan = round(170 + pulse * 85)
+    a_pink = round(170 + pulse * 85)
+    a_white = round(190 + pulse * 65)
+
+    cyan = (0, 229, 255, a_cyan)
+    pink = (255, 0, 128, a_pink)
+    white = (255, 255, 255, a_white)
+
+    # 1. Top-Left HUD Corner
+    y_top = round(50 * s)
+    draw.line([(round(55 * s), y_top), (round(145 * s), y_top)], fill=cyan, width=w_line)
+    draw.line([(round(55 * s), y_top), (round(55 * s), y_top + round(45 * s))], fill=cyan, width=w_line)
+    draw.line([(round(155 * s), y_top), (round(180 * s), y_top)], fill=white, width=w_bold)
+    draw.line([(round(65 * s), y_top - round(12 * s)), (round(115 * s), y_top - round(12 * s))], fill=cyan, width=max(1, round(1 * s)))
+
+    # Diamond ◇ at top left
+    cx, cy, d = round(195 * s), y_top + round(35 * s), round(10 * s)
+    draw.polygon([(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)], outline=white, width=w_line)
+
+    # 2. Top-Right HUD Corner
+    draw.line([(width - round(180 * s), y_top), (width - round(65 * s), y_top)], fill=white, width=w_bold)
+    draw.line([(width - round(65 * s), y_top), (width - round(65 * s), y_top + round(45 * s))], fill=cyan, width=w_line)
+    draw.line([(width - round(210 * s), y_top), (width - round(190 * s), y_top)], fill=cyan, width=w_line)
+    draw.line([(width - round(145 * s), y_top - round(12 * s)), (width - round(75 * s), y_top - round(12 * s))], fill=cyan, width=max(1, round(1 * s)))
+
+    # 3. Bottom-Left Bracket
+    y_bot = height - round(175 * s) if height > 300 else height - round(45 * s)
+    draw.line([(round(40 * s), y_bot), (round(140 * s), y_bot)], fill=white, width=w_bold)
+    draw.line([(round(140 * s), y_bot), (round(140 * s), y_bot + round(28 * s))], fill=pink, width=w_line)
+    draw.line([(round(150 * s), y_bot), (round(185 * s), y_bot)], fill=cyan, width=w_line)
+
+    # 4. Bottom-Right Bracket with crosshair ✕
+    draw.line([(width - round(210 * s), y_bot), (width - round(110 * s), y_bot)], fill=white, width=w_bold)
+    draw.line([(width - round(110 * s), y_bot), (width - round(110 * s), y_bot + round(28 * s))], fill=cyan, width=w_line)
+    mx, my, sz = width - round(140 * s), y_bot - round(14 * s), round(7 * s)
+    draw.line([(mx - sz, my - sz), (mx + sz, my + sz)], fill=white, width=w_line)
+    draw.line([(mx - sz, my + sz), (mx + sz, my - sz)], fill=white, width=w_line)
+
+    # 5. Neon Lightning Arcs on Kicks
+    if pulse > 0.06:
+        seed_cycle = (frame_index // 2) * 17
+        pts_pink = _generate_lightning((round(75 * s), 0), (round(270 * s), round(250 * s)), seed=seed_cycle + 101, displace=45 * s)
+        draw.line(pts_pink, fill=(255, 0, 128, round(140 * pulse)), width=max(2, round(4 * s)))
+        draw.line(pts_pink, fill=(255, 190, 225, round(230 * pulse)), width=max(1, round(2 * s)))
+
+        pts_cyan = _generate_lightning((width - round(100 * s), 0), (width - round(310 * s), round(270 * s)), seed=seed_cycle + 202, displace=48 * s)
+        draw.line(pts_cyan, fill=(0, 229, 255, round(140 * pulse)), width=max(2, round(4 * s)))
+        draw.line(pts_cyan, fill=(210, 250, 255, round(230 * pulse)), width=max(1, round(2 * s)))
+
+
 def bottom_strip_height(height: int) -> int:
     """Even-sized lossless transport crop, sized to fit the beat visualizer."""
     fraction = .32 if height <= 120 else .68
@@ -79,7 +155,8 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
     profiles = {"pulse": {"shake": 1.0, "hud_scale": .065, "release": .78},
                 "glitch": {"shake": 1.35, "hud_scale": .08, "release": .76},
                 "dream": {"shake": .45, "hud_scale": .035, "release": .84},
-                "strobe": {"shake": .85, "hud_scale": .075, "release": .75}}
+                "strobe": {"shake": .85, "hud_scale": .075, "release": .75},
+                "cyber": {"shake": 1.25, "hud_scale": .085, "release": .77}}
     profile = profiles.get(effect, profiles["pulse"])
     width += width % 2
     height += height % 2
@@ -158,6 +235,23 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
     palette = bytearray(1024)
     palette[4:8] = bytes((*accent[::-1], 240))
     palette[8:12] = bytes((*accent[::-1], 255))
+    cyber_kernel = np.array([0.06, 0.24, 0.40, 0.24, 0.06], dtype=np.float32)
+    cyber_interp = 192
+    cyber_xs = np.linspace(0, width, cyber_interp)
+    cyber_idx = np.linspace(0, 31, cyber_interp)
+    cyber_i0 = np.floor(cyber_idx).astype(int)
+    cyber_i1 = np.clip(cyber_i0 + 1, 0, 31)
+    cyber_mu = (1.0 - np.cos((cyber_idx - cyber_i0) * np.pi)) / 2.0
+    cyber_grad = Image.new("RGBA", (width, height))
+    cyber_gdraw = ImageDraw.Draw(cyber_grad)
+    for cx in range(width):
+        f = cx / max(1, width - 1)
+        r = round(255 * (1.0 - f * 0.95))
+        g = round(229 * f)
+        b = round(128 + 127 * f)
+        cyber_gdraw.line([(cx, 0), (cx, height)], fill=(r, g, b, 235))
+    cyber_mask = Image.new("L", (width, height), 0)
+    cyber_mask_draw = ImageDraw.Draw(cyber_mask)
     with (log.open("w+b") if log else tempfile.TemporaryFile()) as errors:
         decoder = subprocess.Popen([ffmpeg, "-v", "error", "-nostdin", "-i", str(audio),
                                     "-t", f"{duration:.9f}", "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
@@ -255,6 +349,28 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                     if style == "wave":
                         draw.line([((i + .5) * step, baseline - float(h)) for i, h in enumerate(heights)],
                                   fill=2 if palette_bottom else (*accent, 255), width=line_w)
+                    elif style == "cyber_wave":
+                        smooth_p = np.convolve(np.pad(bottom_smooth, (2, 2), mode="edge"), cyber_kernel, mode="valid")
+                        drift = math.sin(frame_index * (2 * math.pi / (fps * 2.5))) * 0.08
+                        smooth_c = np.roll(smooth_p, 3) * (0.85 + drift)
+                        max_hw = height * 0.38
+                        curve_p = np.clip((smooth_p[cyber_i0] * (1 - cyber_mu) + smooth_p[cyber_i1] * cyber_mu) * max_hw + 16, 8, height - 8)
+                        curve_c = np.clip((smooth_c[cyber_i0] * (1 - cyber_mu) + smooth_c[cyber_i1] * cyber_mu) * (max_hw * 0.88) + 12, 6, height - 8)
+                        pts_c = [(0, height)] + [(cyber_xs[ci], height - curve_c[ci]) for ci in range(cyber_interp)] + [(width, height)]
+                        draw.polygon(pts_c, fill=(0, 229, 255, 195))
+                        draw.line([(cyber_xs[ci], height - curve_c[ci]) for ci in range(cyber_interp)],
+                                  fill=(120, 245, 255, 240), width=max(1, round_half_up(2 * res_scale)))
+                        cyber_mask.paste(0, (0, 0, width, height))
+                        pts_p = [(0, height)] + [(cyber_xs[ci], height - curve_p[ci]) for ci in range(cyber_interp)] + [(width, height)]
+                        cyber_mask_draw.polygon(pts_p, fill=235)
+                        frame.paste(cyber_grad, (0, 0), cyber_mask)
+                        for ci in range(0, cyber_interp - 1, 2):
+                            f = cyber_xs[ci] / max(1, width - 1)
+                            r = round(255 * (1 - f * 0.9))
+                            g = round(240 * f)
+                            b = round(160 + 95 * f)
+                            draw.line([(cyber_xs[ci], height - curve_p[ci]), (cyber_xs[ci + 1], height - curve_p[ci + 1])],
+                                      fill=(r, g, b, 255), width=max(2, round_half_up(3 * res_scale)))
                     else:
                         for i, extent in enumerate(heights):
                             if style == "blocks":
@@ -283,6 +399,8 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                                 top = baseline - extent
                                 draw.rectangle(inclusive_rect(x, top, bar_w, extent),
                                                fill=1 if palette_bottom else (*accent, 240))
+                    if effect == "cyber":
+                        _draw_cyber_hud(draw, width, height, pulse, frame_index, fps)
                     if compact_bottom:
                         # Retain original drawing coordinates and pixels; omit only
                         # empty rows from the pipe. FFmpeg places this strip lower.
@@ -329,9 +447,9 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                             mask_draw.rounded_rectangle((round(bx), round(top), round(bx + bar_width), round(bottom)),
                                                         radius=max(1, round(bar_width / 2)), fill=240)
 
-                if effect in {"glitch", "strobe"}:
+                if effect in {"glitch", "strobe", "cyber"}:
                     scan_y = round((frame_index * 9) % height)
-                    scan_color = (255, 255, 255) if effect == "strobe" else accent
+                    scan_color = (255, 255, 255) if effect == "strobe" else ((0, 229, 255) if effect == "cyber" else accent)
                     draw.line((0, scan_y, width, scan_y), fill=(*scan_color, round(100 * pulse)),
                               width=max(1, round(height * .004)))
 
@@ -347,6 +465,8 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 frame.alpha_composite(rim_glow)
                 frame.alpha_composite(rim)
                 frame.alpha_composite(core)
+                if effect == "cyber":
+                    _draw_cyber_hud(draw, width, height, pulse, frame_index, fps)
                 scale = 1 + pulse * profile["hud_scale"]
                 if scale > 1.001:
                     scaled = frame.resize((round(width * scale), round(height * scale)), Image.Resampling.BICUBIC)

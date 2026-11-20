@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-LEGACY_STYLE_IDS: tuple[str, ...] = ("classic", "bars", "blocks", "wave", "mirror")
+LEGACY_STYLE_IDS: tuple[str, ...] = ("classic", "bars", "blocks", "wave", "mirror", "cyber_wave")
 
 VEED_BAR_STYLE_IDS: tuple[str, ...] = (
     "veed_formation",
@@ -66,6 +66,7 @@ STYLE_REGISTRY: dict[str, dict[str, Any]] = {
     "blocks": {"id": "blocks", "label": "Blocks", "grid": None, "family": "legacy", "layout": "strip", "is_veed": False, "is_circular": False},
     "wave": {"id": "wave", "label": "Wave", "grid": None, "family": "legacy", "layout": "strip", "is_veed": False, "is_circular": False},
     "mirror": {"id": "mirror", "label": "Mirror", "grid": None, "family": "legacy", "layout": "strip", "is_veed": False, "is_circular": False},
+    "cyber_wave": {"id": "cyber_wave", "label": "Cyber Dual Wave", "grid": None, "family": "legacy", "layout": "strip", "is_veed": False, "is_circular": False},
     "veed_formation": {"id": "veed_formation", "label": "VEED · Formation", "grid": "R1C1", "family": "bar", "layout": "strip", "is_veed": True, "is_circular": False},
     "veed_trio_wave": {"id": "veed_trio_wave", "label": "VEED · Trio Wave", "grid": "R1C2", "family": "wave", "layout": "strip", "is_veed": True, "is_circular": False},
     "veed_formation_circle": {"id": "veed_formation_circle", "label": "VEED · Formation Circle", "grid": "R2C1", "family": "bar", "layout": "circle", "is_veed": True, "is_circular": True},
@@ -136,12 +137,30 @@ def normalize_beat_style(style: str | None, effect: str = "pulse") -> str:
     return "blocks" if effect == "mix" else "classic"
 
 
-def overlay_geometry_for_style(style: str, width: int, height: int) -> OverlayGeometry:
+def overlay_geometry_for_style(style: str, width: int, height: int, effect: str | None = None) -> OverlayGeometry:
     norm = LEGACY_STYLE_MIGRATION.get(str(style or "").strip(), str(style or "").strip())
     if norm not in ALL_BEAT_STYLE_IDS:
         norm = "classic"
     w = int(width)
     h = int(height)
+
+    if effect == "cyber":
+        hud_w = w + (w % 2)
+        hud_h = h + (h % 2)
+        return OverlayGeometry(
+            style=norm,
+            hud_x=0,
+            hud_y=0,
+            hud_w=hud_w,
+            hud_h=hud_h,
+            pipe_w=hud_w,
+            pipe_h=hud_h,
+            overlay_x=0,
+            overlay_y=0,
+            compact_bottom=False,
+            pixel_format="rgba",
+            is_circular=False,
+        )
 
     if norm == "classic":
         hud_w = max(2, round_half_up(w * 0.60 / 2.0) * 2)
@@ -182,7 +201,7 @@ def overlay_geometry_for_style(style: str, width: int, height: int) -> OverlayGe
             is_circular=True,
         )
 
-    if norm in VEED_STYLE_IDS:
+    if norm in VEED_STYLE_IDS or norm == "cyber_wave":
         hud_w = w + (w % 2)
         hud_h = max(2, round_half_up(h * 0.40 / 2.0) * 2)
         hud_x = 0

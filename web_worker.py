@@ -106,7 +106,7 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             techno_text=settings.get("techno_text", "TECHNO MIX"), techno_color=color,
             techno_bounce=settings.get("techno_bounce", 1),
             techno_sensitivity=settings.get("techno_sensitivity", 1),
-            techno_effect="mix" if settings.get("visualizer_mode") == "techno_mix" else settings.get("techno_effect", "pulse"),
+            techno_effect="cyber" if (settings.get("visualizer_mode") == "techno_mix" and settings.get("techno_effect") == "cyber") else ("mix" if settings.get("visualizer_mode") == "techno_mix" else settings.get("techno_effect", "pulse")),
             techno_shake=settings.get("techno_shake", .65),
             techno_beat_style=settings.get("techno_beat_style", "classic"))
 

@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'Empire Phonk',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,title_position_x:0,title_position_y:0,title_offset_y:0,subtitle_offset_y:0,color:'#0066FF',style:'youtube',visualizer_mode:'phonk',composition_side:'right',char_zoom:1.35,intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_beat_style:'classic',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.30,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
 const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',title_position_x:'title-position-x',title_position_y:'title-position-y',title_offset_y:'title-offset-y',subtitle_offset_y:'subtitle-offset-y',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',char_zoom:'char-zoom',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_beat_style:'techno-beat-style',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
-const VALID_BEAT_STYLES = (typeof VeedStylesCore !== 'undefined' && VeedStylesCore.ALL_BEAT_STYLE_IDS) || ['classic','bars','blocks','wave','mirror','veed_formation','veed_trio_wave','veed_formation_circle','veed_simi','veed_formation_thin_aligned','veed_frequency_lines','veed_formation_rounded','veed_echo_lines','veed_formation_aligned','veed_formation_thin','veed_harmony','veed_waves','veed_ripple_wave','veed_beam','veed_static'];
+const VALID_BEAT_STYLES = (typeof VeedStylesCore !== 'undefined' && VeedStylesCore.ALL_BEAT_STYLE_IDS) || ['classic','bars','blocks','wave','mirror','cyber_wave','veed_formation','veed_trio_wave','veed_formation_circle','veed_simi','veed_formation_thin_aligned','veed_frequency_lines','veed_formation_rounded','veed_echo_lines','veed_formation_aligned','veed_formation_thin','veed_harmony','veed_waves','veed_ripple_wave','veed_beam','veed_static'];
 function normalizeBeatStyleValue(style, mode) {
   if (style === 'veed_bars') return 'veed_formation_thin_aligned';
   if (VALID_BEAT_STYLES.includes(style)) return style;
@@ -47,8 +47,8 @@ function currentSettings() {
   for(const [key,id] of Object.entries(FIELD_IDS)) result[key]=$(id).type==='checkbox'?$(id).checked:$(id).type==='range'?Number($(id).value):$(id).value;
   result.techno_beat_style=normalizeBeatStyleValue(result.techno_beat_style,result.visualizer_mode);
   if(result.visualizer_mode==='techno_mix'){
-    result.techno_effect='mix';
-    if(result.techno_beat_style==='classic')result.techno_beat_style='blocks';
+    if(result.techno_effect!=='cyber')result.techno_effect='mix';
+    if(result.techno_beat_style==='classic')result.techno_beat_style=result.techno_effect==='cyber'?'cyber_wave':'blocks';
   }
   result.color=result.color.toUpperCase();result.techno_color=result.techno_color.toUpperCase();return result;
 }
@@ -204,10 +204,10 @@ function syncSettings() {
   $('techno-bounce-value').textContent=settings.techno_bounce.toFixed(2)+'×';
   $('techno-shake-value').textContent=settings.techno_shake.toFixed(2)+'×';
   $('techno-sensitivity-value').textContent=settings.techno_sensitivity.toFixed(2)+'×';
-  $('techno-effect-hint').textContent=({mix:'Ảnh đầy khung và beat ở đáy như mẫu. Chọn kiểu beat và kéo mức rung; 0 là tắt rung.',pulse:'Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.',glitch:'Ảnh tách màu và quét ngang ngắn theo nhịp.',dream:'Ánh sáng nở mềm, chuyển động chậm và êm hơn.',strobe:'Flash ngắn theo kick, tương phản mạnh hơn.'})[settings.techno_effect];
+  $('techno-effect-hint').textContent=({mix:'Ảnh đầy khung và beat ở đáy như mẫu. Chọn kiểu beat và kéo mức rung; 0 là tắt rung.',pulse:'Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.',glitch:'Ảnh tách màu và quét ngang ngắn theo nhịp.',dream:'Ánh sáng nở mềm, chuyển động chậm và êm hơn.',strobe:'Flash ngắn theo kick, tương phản mạnh hơn.',cyber:'Tia sét điện nổ theo kick, khung HUD góc công nghệ, tương phản Neon đôi Hồng & Lam.'})[settings.techno_effect]||'';
   const techno=settings.visualizer_mode!=='phonk',mix=settings.visualizer_mode==='techno_mix';
-  $('techno-effect').hidden=mix;
-  document.querySelector('label[for="techno-effect"]').hidden=mix;
+  $('techno-effect').hidden=false;
+  document.querySelector('label[for="techno-effect"]').hidden=false;
   $('techno-text').hidden=mix;
   document.querySelector('label[for="techno-text"]').hidden=mix;
   $('techno-beat-style').querySelector('option[value="classic"]').hidden=mix;
@@ -240,7 +240,8 @@ $('techno-effect').addEventListener('change',()=>{
 });
 $('visualizer-mode').addEventListener('change',()=>{
   if($('visualizer-mode').value==='techno_mix'){
-    if($('techno-beat-style').value==='classic')$('techno-beat-style').value='blocks';
+    if($('techno-beat-style').value==='classic')$('techno-beat-style').value='cyber_wave';
+    if(!$('techno-effect').value||$('techno-effect').value==='pulse')$('techno-effect').value='cyber';
     $('show-timeline-times').checked=false;$('show-timeline-bar').checked=false;
   }else if($('visualizer-mode').value==='techno')$('techno-beat-style').value='classic';
   syncSettings();
@@ -527,7 +528,7 @@ function drawFrame() {
     total=totalDuration(), elapsed=Math.min(mixElapsed(),total),ratio=total?Math.min(1,elapsed/total):0;
   if(settings.visualizer_mode!=='phonk') {
     let analysis=null;
-    if(settings.techno_effect==='mix'||settings.techno_beat_style!=='classic'){
+    if(settings.techno_effect==='mix'||settings.techno_beat_style!=='classic'||settings.visualizer_mode==='techno_mix'){
       if(analyser&&!player.paused){
         analyser.getFloatTimeDomainData(timeSamples);
         analysis=AuraSpectrum.analyzePCM(timeSamples,audioContext?.sampleRate||44100);
@@ -536,7 +537,7 @@ function drawFrame() {
     if(analyser&&!player.paused){analyser.smoothingTimeConstant=0;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
     technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
-      effect:settings.techno_effect,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
+      effect:settings.techno_effect,mode:settings.visualizer_mode,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
       sensitivity:settings.techno_sensitivity,analysis,elapsed,fps:30,layers:state.technoLayers,live:!player.paused});
     drawTimeline(L,settings,elapsed,total);
     drawModeTransition();

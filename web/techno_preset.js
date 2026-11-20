@@ -99,7 +99,7 @@ class TechnoVisualizerPreset {
     const width=canvas.width,height=canvas.height,text=(options.text||'TECHNO MIX').trim().toUpperCase();
     const accent=options.accent||'#39FF14';
     const effect=options.effect||'pulse';
-    const profile=({pulse:{shake:1,zoom:.09,flash:.18,ghost:.08},glitch:{shake:1.35,zoom:.075,flash:.12,ghost:.2},dream:{shake:.45,zoom:.045,flash:.08,ghost:.1},strobe:{shake:.85,zoom:.085,flash:.55,ghost:.04}})[effect]||{shake:1,zoom:.09,flash:.18,ghost:.08};
+    const profile=({pulse:{shake:1,zoom:.09,flash:.18,ghost:.08},glitch:{shake:1.35,zoom:.075,flash:.12,ghost:.2},dream:{shake:.45,zoom:.045,flash:.08,ghost:.1},strobe:{shake:.85,zoom:.085,flash:.55,ghost:.04},cyber:{shake:1.25,zoom:.095,flash:.32,ghost:.15}})[effect]||{shake:1,zoom:.09,flash:.18,ghost:.08};
     const channels=accent.match(/[\da-f]{2}/gi)?.map(value=>parseInt(value,16))||[57,255,20];
     const tint=(amount)=>`rgb(${channels.map(value=>Math.round(value+(255-value)*amount)).join(',')})`;
     const bounce=Math.max(.5,Math.min(2,Number(options.bounceIntensity)||1));
@@ -128,7 +128,7 @@ class TechnoVisualizerPreset {
     this.prevKickEnergy=kickEnergy;
     const shake=Math.max(0,Number(options.shakeIntensity??.65));
     const motion=this.kickPulse*shake*profile.shake;
-    const mix=effect==='mix';
+    const mix=effect==='mix'||options.mode==='techno_mix';
     const beatStyle=options.beatStyle||'classic';
     const bottomBeat=mix||beatStyle!=='classic';
     let bandValues=null;
@@ -153,7 +153,7 @@ class TechnoVisualizerPreset {
       const shakeX=Math.sin(now*.047)*motion*(mix?26:18),shakeY=Math.cos(now*.061)*motion*(mix?16:10);
       const tilt=Math.sin(now*.035)*motion*.006;
       ctx.save();ctx.translate(width/2+shakeX,height/2+shakeY);ctx.rotate(tilt);ctx.scale(scale,scale);
-      const tonal=effect==='dream'?'hue-rotate(18deg) saturate(145%)':effect==='glitch'?'hue-rotate(5deg) saturate(135%)':'';
+      const tonal=effect==='dream'?'hue-rotate(18deg) saturate(145%)':effect==='glitch'?'hue-rotate(5deg) saturate(135%)':effect==='cyber'?'hue-rotate(345deg) saturate(140%) contrast(110%)':'';
       ctx.filter=`${tonal} brightness(${100+Math.round(this.kickPulse*(18+profile.flash*26))}%) contrast(${106+Math.round(this.kickPulse*18)}%) saturate(${110+Math.round(this.kickPulse*28)}%)`;
       ctx.drawImage(bgMedia,-width/2,-height/2,width,height);ctx.restore();
       if(this.kickPulse>.12&&profile.ghost>.08){
@@ -161,9 +161,9 @@ class TechnoVisualizerPreset {
         ctx.translate(width/2+shakeX+7*profile.shake,height/2+shakeY-3);ctx.rotate(tilt);ctx.scale(scale,scale);
         ctx.drawImage(bgMedia,-width/2,-height/2,width,height);ctx.restore();
       }
-      if(effect==='glitch'||effect==='strobe'){
-        const scanY=(now*.18)%height;ctx.save();ctx.globalAlpha=this.kickPulse*(effect==='strobe'?.4:.22);ctx.fillStyle=effect==='strobe'?'#FFFFFF':accent;
-        ctx.shadowColor=accent;ctx.shadowBlur=24;ctx.fillRect(0,scanY,width,Math.max(3,height*.004));ctx.restore();
+      if(effect==='glitch'||effect==='strobe'||effect==='cyber'){
+        const scanY=(now*.18)%height;ctx.save();ctx.globalAlpha=this.kickPulse*(effect==='strobe'?.4:.22);ctx.fillStyle=effect==='strobe'?'#FFFFFF':(effect==='cyber'?'#00E5FF':accent);
+        ctx.shadowColor=effect==='cyber'?'#00E5FF':accent;ctx.shadowBlur=24;ctx.fillRect(0,scanY,width,Math.max(3,height*.004));ctx.restore();
       }
     }else{ctx.fillStyle='#050a05';ctx.fillRect(0,0,width,height);}
 
@@ -180,7 +180,7 @@ class TechnoVisualizerPreset {
         }
         const values48=this.resolveValues48(freqData,bandValues);
         const rms=options.analysis?options.analysis.rms:this.estimateRmsFromFreq(freqData);
-        const geom=core.overlayGeometryForStyle(style,width,height);
+        const geom=core.overlayGeometryForStyle(style,width,height,effect);
         const hudRect={x:geom.hudX,y:geom.hudY,w:geom.hudW,h:geom.hudH};
         const palette=core.deriveVeedPalette(accent);
         const frameState={
@@ -211,19 +211,22 @@ class TechnoVisualizerPreset {
           core.renderVeedStyle(ctx,style,frameState);
         }
         ctx.restore();
+        if(effect==='cyber')this.drawCyberHud(ctx,width,height,this.kickPulse,now);
         ctx.restore();
         return;
       }
       this.lastBeatStyle=style;
       this.drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt,bandValues,bounce,fps);
+      if(effect==='cyber')this.drawCyberHud(ctx,width,height,this.kickPulse,now);
       ctx.restore();return;
     }
     ctx.save();
-    for(const p of this.particles){
+    for(let i=0;i<this.particles.length;i++){
+      const p=this.particles[i];
       const speed=1+this.kickPulse*3.5;p.y-=p.speedY*speed;p.x+=p.speedX*speed;
       if(p.y<-.05)p.y=1.05;if(p.x<-.05)p.x=1.05;if(p.x>1.05)p.x=-.05;
       ctx.beginPath();ctx.arc(p.x*width,p.y*height,p.radius*(1+this.kickPulse*.3),0,Math.PI*2);
-      ctx.fillStyle=accent;ctx.globalAlpha=Math.min(.9,p.alpha*(.7+this.kickPulse*.5));ctx.shadowColor=accent;ctx.shadowBlur=12;ctx.fill();
+      ctx.fillStyle=effect==='cyber'?(i%2===0?'#FF007F':'#00E5FF'):accent;ctx.globalAlpha=Math.min(.9,p.alpha*(.7+this.kickPulse*.5));ctx.shadowColor=effect==='cyber'?'#00E5FF':accent;ctx.shadowBlur=12;ctx.fill();
     }
     ctx.restore();ctx.globalAlpha=1;
 
@@ -260,7 +263,137 @@ class TechnoVisualizerPreset {
     ctx.shadowColor=accent;ctx.shadowBlur=28+this.kickPulse*35;ctx.fillStyle=accent;ctx.fillText(text,0,0);
     ctx.shadowColor=accent;ctx.shadowBlur=8;ctx.strokeStyle=tint(.48);ctx.lineWidth=2;ctx.strokeText(text,0,0);
     ctx.shadowColor=accent;ctx.shadowBlur=3;ctx.fillStyle=tint(.25);ctx.fillText(text,0,0);
+    if(effect==='cyber')this.drawCyberHud(ctx,width,height,this.kickPulse,now);
     ctx.restore();ctx.restore();
+  }
+
+  drawCyberHud(ctx, width, height, pulse, now) {
+    const s = Math.min(width / 1920, height / 1080);
+    const wLine = Math.max(1, Math.round(2 * s));
+    const wBold = Math.max(2, Math.round(3 * s));
+    const aCyan = Math.min(1, 0.65 + pulse * 0.35);
+    const aPink = Math.min(1, 0.65 + pulse * 0.35);
+    const aWhite = Math.min(1, 0.75 + pulse * 0.25);
+    ctx.save();
+    const yTop = Math.round(50 * s);
+    ctx.lineWidth = wLine;
+    ctx.strokeStyle = `rgba(0, 229, 255, ${aCyan})`;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(55 * s), yTop + Math.round(45 * s));
+    ctx.lineTo(Math.round(55 * s), yTop);
+    ctx.lineTo(Math.round(145 * s), yTop);
+    ctx.stroke();
+
+    ctx.lineWidth = wBold;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${aWhite})`;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(155 * s), yTop);
+    ctx.lineTo(Math.round(180 * s), yTop);
+    ctx.stroke();
+
+    const cx = Math.round(195 * s), cy = yTop + Math.round(35 * s), d = Math.round(10 * s);
+    ctx.lineWidth = wLine;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - d); ctx.lineTo(cx + d, cy); ctx.lineTo(cx, cy + d); ctx.lineTo(cx - d, cy); ctx.closePath();
+    ctx.stroke();
+
+    ctx.lineWidth = wBold;
+    ctx.beginPath();
+    ctx.moveTo(width - Math.round(180 * s), yTop);
+    ctx.lineTo(width - Math.round(65 * s), yTop);
+    ctx.stroke();
+
+    ctx.lineWidth = wLine;
+    ctx.strokeStyle = `rgba(0, 229, 255, ${aCyan})`;
+    ctx.beginPath();
+    ctx.moveTo(width - Math.round(65 * s), yTop);
+    ctx.lineTo(width - Math.round(65 * s), yTop + Math.round(45 * s));
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(width - Math.round(210 * s), yTop);
+    ctx.lineTo(width - Math.round(190 * s), yTop);
+    ctx.stroke();
+
+    const yBot = height > 300 ? height - Math.round(175 * s) : height - Math.round(45 * s);
+    ctx.lineWidth = wBold;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${aWhite})`;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(40 * s), yBot);
+    ctx.lineTo(Math.round(140 * s), yBot);
+    ctx.stroke();
+
+    ctx.lineWidth = wLine;
+    ctx.strokeStyle = `rgba(255, 0, 128, ${aPink})`;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(140 * s), yBot);
+    ctx.lineTo(Math.round(140 * s), yBot + Math.round(28 * s));
+    ctx.stroke();
+
+    ctx.lineWidth = wBold;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${aWhite})`;
+    ctx.beginPath();
+    ctx.moveTo(width - Math.round(210 * s), yBot);
+    ctx.lineTo(width - Math.round(110 * s), yBot);
+    ctx.stroke();
+
+    ctx.lineWidth = wLine;
+    ctx.strokeStyle = `rgba(0, 229, 255, ${aCyan})`;
+    ctx.beginPath();
+    ctx.moveTo(width - Math.round(110 * s), yBot);
+    ctx.lineTo(width - Math.round(110 * s), yBot + Math.round(28 * s));
+    ctx.stroke();
+
+    const mx = width - Math.round(140 * s), my = yBot - Math.round(14 * s), sz = Math.round(7 * s);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${aWhite})`;
+    ctx.beginPath();
+    ctx.moveTo(mx - sz, my - sz); ctx.lineTo(mx + sz, my + sz);
+    ctx.moveTo(mx - sz, my + sz); ctx.lineTo(mx + sz, my - sz);
+    ctx.stroke();
+
+    if (pulse > 0.06) {
+      const step = Math.floor(now / 70);
+      const rand = (seed) => {
+        let x = Math.sin(seed) * 10000;
+        return x - Math.floor(x);
+      };
+      const drawBolt = (x0, y0, x1, y1, color, glowColor, seed) => {
+        let pts = [[x0, y0], [x1, y1]];
+        let displace = 45 * s;
+        for (let iter = 0; iter < 3; iter++) {
+          const next = [pts[0]];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+            const dx = bx - ax, dy = by - ay;
+            const dist = Math.hypot(dx, dy);
+            const nx = dist > 0 ? -dy / dist : 0;
+            const ny = dist > 0 ? dx / dist : 1;
+            const offset = (rand(seed + iter * 17 + i * 3) - 0.5) * displace;
+            next.push([(ax + bx) / 2 + nx * offset, (ay + by) / 2 + ny * offset]);
+            next.push([bx, by]);
+          }
+          pts = next;
+          displace *= 0.55;
+        }
+        ctx.save();
+        ctx.beginPath();
+        pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = Math.max(2, Math.round(4 * s));
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1, Math.round(2 * s));
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawBolt(Math.round(75 * s), 0, Math.round(270 * s), Math.round(250 * s),
+               `rgba(255, 190, 225, ${Math.min(1, pulse * 0.95)})`,
+               `rgba(255, 0, 128, ${Math.min(0.8, pulse * 0.7)})`, step * 101);
+      drawBolt(width - Math.round(100 * s), 0, width - Math.round(310 * s), Math.round(270 * s),
+               `rgba(210, 250, 255, ${Math.min(1, pulse * 0.95)})`,
+               `rgba(0, 229, 255, ${Math.min(0.8, pulse * 0.7)})`, step * 202);
+    }
+    ctx.restore();
   }
 
   drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt=1/30,bandValues=null,bounce=1,fps=30) {
@@ -294,9 +427,93 @@ class TechnoVisualizerPreset {
     const gap=height<=120?3:Math.max(1,Math.round(3*resScale));
     const margin=Math.max(1,Math.round(2*width/1920));
     ctx.save();ctx.fillStyle=accent;ctx.strokeStyle=accent;ctx.lineWidth=lineW;ctx.shadowColor=accent;ctx.shadowBlur=0;
-    if(style!=='wave')ctx.globalAlpha=240/255;
+    if(style!=='wave'&&style!=='cyber_wave')ctx.globalAlpha=240/255;
     if(style==='wave'){
       ctx.beginPath();heights.forEach((h,i)=>{const x=(i+.5)*step,y=base-h;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+    }else if(style==='cyber_wave'){
+      const smoothP = new Float32Array(32);
+      const b = this.bottomBars;
+      for (let i = 0; i < 32; i++) {
+        const p0 = i >= 2 ? b[i - 2] : b[0];
+        const p1 = i >= 1 ? b[i - 1] : b[0];
+        const p2 = b[i];
+        const p3 = i + 1 < 32 ? b[i + 1] : b[31];
+        const p4 = i + 2 < 32 ? b[i + 2] : b[31];
+        smoothP[i] = p0 * 0.06 + p1 * 0.24 + p2 * 0.40 + p3 * 0.24 + p4 * 0.06;
+      }
+      const frameIdx = this.frameCount;
+      const drift = Math.sin(frameIdx * (2 * Math.PI / (fps * 2.5))) * 0.08;
+      const smoothC = new Float32Array(32);
+      for (let i = 0; i < 32; i++) {
+        smoothC[i] = smoothP[(i - 3 + 32) % 32] * (0.85 + drift);
+      }
+      const interp = 192;
+      const xs = new Float32Array(interp);
+      const curveP = new Float32Array(interp);
+      const curveC = new Float32Array(interp);
+      const maxHw = height * 0.38;
+      for (let ci = 0; ci < interp; ci++) {
+        const x = (ci / (interp - 1)) * width;
+        xs[ci] = x;
+        const idx = (ci / (interp - 1)) * 31;
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(31, i0 + 1);
+        const mu = (1 - Math.cos((idx - i0) * Math.PI)) * 0.5;
+        const valP = smoothP[i0] * (1 - mu) + smoothP[i1] * mu;
+        const valC = smoothC[i0] * (1 - mu) + smoothC[i1] * mu;
+        curveP[ci] = Math.max(8, Math.min(height - 8, valP * maxHw + 16));
+        curveC[ci] = Math.max(6, Math.min(height - 8, valC * (maxHw * 0.88) + 12));
+      }
+
+      // 1. Back wave (Electric Cyan)
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let ci = 0; ci < interp; ci++) {
+        ctx.lineTo(xs[ci], height - curveC[ci]);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.76)';
+      ctx.fill();
+
+      // Back wave crest highlight
+      ctx.beginPath();
+      for (let ci = 0; ci < interp; ci++) {
+        if (ci === 0) ctx.moveTo(xs[ci], height - curveC[ci]);
+        else ctx.lineTo(xs[ci], height - curveC[ci]);
+      }
+      ctx.strokeStyle = 'rgba(120, 245, 255, 0.94)';
+      ctx.lineWidth = Math.max(1, Math.round(2 * resScale));
+      ctx.stroke();
+
+      // 2. Front wave (Pink-to-Cyan horizontal gradient)
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let ci = 0; ci < interp; ci++) {
+        ctx.lineTo(xs[ci], height - curveP[ci]);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      const waveGrad = ctx.createLinearGradient(0, 0, width, 0);
+      waveGrad.addColorStop(0, 'rgba(255, 0, 128, 0.92)');
+      waveGrad.addColorStop(0.5, 'rgba(180, 50, 220, 0.92)');
+      waveGrad.addColorStop(1, 'rgba(13, 229, 255, 0.92)');
+      ctx.fillStyle = waveGrad;
+      ctx.fill();
+
+      // Front wave crest line
+      ctx.beginPath();
+      for (let ci = 0; ci < interp; ci++) {
+        if (ci === 0) ctx.moveTo(xs[ci], height - curveP[ci]);
+        else ctx.lineTo(xs[ci], height - curveP[ci]);
+      }
+      const crestGrad = ctx.createLinearGradient(0, 0, width, 0);
+      crestGrad.addColorStop(0, 'rgba(255, 160, 210, 1)');
+      crestGrad.addColorStop(0.5, 'rgba(220, 180, 255, 1)');
+      crestGrad.addColorStop(1, 'rgba(160, 245, 255, 1)');
+      ctx.strokeStyle = crestGrad;
+      ctx.lineWidth = Math.max(2, Math.round(3 * resScale));
+      ctx.stroke();
     }else{
       const rectangle=(x,y,w,h,r=0)=>{
         if(r>0&&ctx.roundRect){

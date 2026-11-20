@@ -2,7 +2,7 @@
 (function(root) {
   'use strict';
 
-  const LEGACY_STYLE_IDS = Object.freeze(['classic', 'bars', 'blocks', 'wave', 'mirror']);
+  const LEGACY_STYLE_IDS = Object.freeze(['classic', 'bars', 'blocks', 'wave', 'mirror', 'cyber_wave']);
 
   const VEED_BAR_STYLE_IDS = Object.freeze([
     'veed_formation',
@@ -60,6 +60,7 @@
     blocks: { id: 'blocks', label: 'Blocks', grid: null, family: 'legacy', layout: 'strip', isVeed: false, isCircular: false },
     wave: { id: 'wave', label: 'Wave', grid: null, family: 'legacy', layout: 'strip', isVeed: false, isCircular: false },
     mirror: { id: 'mirror', label: 'Mirror', grid: null, family: 'legacy', layout: 'strip', isVeed: false, isCircular: false },
+    cyber_wave: { id: 'cyber_wave', label: 'Cyber Dual Wave', grid: null, family: 'legacy', layout: 'strip', isVeed: false, isCircular: false },
     veed_formation: { id: 'veed_formation', label: 'VEED · Formation', grid: 'R1C1', family: 'bar', layout: 'strip', isVeed: true, isCircular: false },
     veed_trio_wave: { id: 'veed_trio_wave', label: 'VEED · Trio Wave', grid: 'R1C2', family: 'wave', layout: 'strip', isVeed: true, isCircular: false },
     veed_formation_circle: { id: 'veed_formation_circle', label: 'VEED · Formation Circle', grid: 'R2C1', family: 'bar', layout: 'circle', isVeed: true, isCircular: true },
@@ -112,7 +113,7 @@
     return effect === 'mix' ? 'blocks' : 'classic';
   }
 
-  function overlayGeometryForStyle(style, width, height) {
+  function overlayGeometryForStyle(style, width, height, effect = null) {
     let norm = String(style || '').trim();
     if (Object.prototype.hasOwnProperty.call(LEGACY_STYLE_MIGRATION, norm)) {
       norm = LEGACY_STYLE_MIGRATION[norm];
@@ -120,6 +121,21 @@
     if (!ALL_BEAT_STYLE_IDS.includes(norm)) norm = 'classic';
     const w = Math.trunc(width);
     const h = Math.trunc(height);
+
+    if (effect === 'cyber') {
+      const hudW = w + (w % 2);
+      const hudH = h + (h % 2);
+      return {
+        style: norm,
+        hudX: 0, hudY: 0, hudW, hudH,
+        x: 0, y: 0, width: hudW, height: hudH,
+        pipeW: hudW, pipeH: hudH, pipeWidth: hudW, pipeHeight: hudH,
+        overlayX: 0, overlayY: 0,
+        compactBottom: false,
+        pixelFormat: 'rgba',
+        isCircular: false,
+      };
+    }
 
     if (norm === 'classic') {
       const hudW = Math.max(2, roundHalfUp(w * 0.60 / 2.0) * 2);
@@ -154,7 +170,7 @@
       };
     }
 
-    if (VEED_STYLE_IDS.includes(norm)) {
+    if (VEED_STYLE_IDS.includes(norm) || norm === 'cyber_wave') {
       const hudW = w + (w % 2);
       const hudH = Math.max(2, roundHalfUp(h * 0.40 / 2.0) * 2);
       const hudX = 0;
