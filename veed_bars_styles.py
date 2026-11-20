@@ -76,8 +76,8 @@ def compute_bar_amplitudes(
             raw = clamp(float(values48[band_idx]) * sensitivity, 0.0, 1.0)
             kick_curve = math.exp(-2.2 * pos)
             perceptual = raw ** gamma
-            beat_mult = 0.34 + kick_pulse * (0.52 * kick_curve + 0.14) * bounce
-            transient_kick = kick_pulse * (0.18 * kick_curve * bounce)
+            beat_mult = 0.56 + kick_pulse * (0.42 * kick_curve + 0.12) * bounce
+            transient_kick = kick_pulse * (0.16 * kick_curve * bounce)
             base_energy = min(0.35, rms * 1.35 * sensitivity)
             val = (perceptual + base_energy * 0.45) * beat_mult + transient_kick
             target = float(soft_knee_compress(val, 0.75, bounce))

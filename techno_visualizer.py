@@ -176,8 +176,8 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 if len(chunks) < expected:
                     chunks.extend(b"\0" * (expected - len(chunks)))
                 samples = np.frombuffer(chunks, dtype="<f4")
-                rms = spectrum.last_rms
                 values = spectrum.update(samples, 1.0)
+                rms = spectrum.last_rms
                 position = next_position
 
                 magnitudes = spectrum.last_magnitudes
@@ -185,14 +185,15 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 # compressed masters where log-frequency values saturate.
                 kick = min(1.0, float(np.sqrt(np.sum(magnitudes[2:9] ** 2))) * 3)
                 rise = kick - previous_kick
-                onset = (kick > .025 and frame_index-last_beat_frame > fps*.17
-                         and (rise > max(.025, kick_average*.12)
-                              or kick > max(.06, kick_average*1.45)))
-                pulse *= math.exp(-1/(fps*(.16 if effect == "dream" else .095)))
+                min_interval_frames = max(2, round(fps * 0.095))
+                transient_threshold = max(0.028, kick_average * 0.14)
+                onset = (kick > 0.04 and (frame_index - last_beat_frame) >= min_interval_frames
+                         and rise > transient_threshold)
+                pulse *= math.exp(-1 / (fps * (0.16 if effect == "dream" else 0.095)))
                 if onset:
                     last_beat_frame = frame_index
-                    pulse = min(1.0, (.65 + kick * .8) * bounce)
-                kick_average += (kick-kick_average)*(1-math.exp(-1/(fps*.35)))
+                    pulse = min(1.0, (0.60 + kick * 0.70) * bounce)
+                kick_average += (kick - kick_average) * (1 - math.exp(-1 / (fps * 0.35)))
                 previous_kick = kick
 
                 if bottom_beat:
@@ -231,7 +232,7 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                     raw_bars = np.clip(values[band_indices] * sensitivity, 0, 1)
                     center_curve = center_kick_mirror if is_mirror else (center_kick * (1.0 - 0.25 * (np.arange(32, dtype=np.float32) / 31.0)))
                     perceptual = raw_bars ** (1.12 if is_mirror else 0.95)
-                    beat_mult = (0.28 if is_mirror else 0.30) + pulse * (0.50 * center_curve + 0.10) * bounce
+                    beat_mult = (0.56 if is_mirror else 0.58) + pulse * (0.44 * center_curve + 0.14) * bounce
                     transient_kick = pulse * ((0.12 if is_mirror else 0.15) * center_curve * bounce)
                     val = perceptual * beat_mult + transient_kick
                     knee = 0.75

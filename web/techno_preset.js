@@ -119,10 +119,11 @@ class TechnoVisualizerPreset {
     for(let i=2;i<=8;i++)energy+=options.analysis?(options.analysis.magnitudes[i]||0)**2:10**(((freqData?.[i]||0)/255*70-100)/10);
     const kickEnergy=Math.min(1,Math.sqrt(energy)*3);
     const rise=kickEnergy-this.prevKickEnergy;
-    const onset=kickEnergy>.025&&now-this.lastBeatTime>170&&
-      (rise>Math.max(.025,this.kickAverage*.12)||kickEnergy>Math.max(.06,this.kickAverage*1.45));
+    const minIntervalMs=(Math.max(2,Math.round(fps*0.095))*1000/fps)-0.5;
+    const transientThreshold=Math.max(0.028,this.kickAverage*0.14);
+    const onset=kickEnergy>0.04&&(now-this.lastBeatTime)>=minIntervalMs&&rise>transientThreshold;
     this.kickPulse*=Math.exp(-dt/(effect==='dream'?.16:.095));
-    if(onset){this.lastBeatTime=now;this.kickPulse=Math.min(1,(.65+kickEnergy*.8)*bounce);}
+    if(onset){this.lastBeatTime=now;this.kickPulse=Math.min(1,(.60+kickEnergy*.70)*bounce);}
     this.kickAverage+=(kickEnergy-this.kickAverage)*(1-Math.exp(-dt/.35));
     this.prevKickEnergy=kickEnergy;
     const shake=Math.max(0,Number(options.shakeIntensity??.65));
@@ -273,7 +274,7 @@ class TechnoVisualizerPreset {
       const raw=bandValues?Math.min(1,bandValues[BAND_INDICES[i]]*sensitivity):Math.min(1,Math.max(0,((freqData?.[bin]||0)/255-.25)/.75)*sensitivity);
       const perceptual=Math.pow(Math.max(0,Math.min(1,raw)),isMirror?1.12:0.95);
       const centerCurve=Math.cos(i/31*Math.PI*0.5)*(1.0-(isMirror?0.35:0.25)*(i/31));
-      const beatMult=(isMirror?0.28:0.30)+this.kickPulse*(0.50*centerCurve+0.10)*bounce;
+      const beatMult=(isMirror?0.56:0.58)+this.kickPulse*(0.44*centerCurve+0.14)*bounce;
       const transientKick=this.kickPulse*((isMirror?0.12:0.15)*centerCurve*bounce);
       const val=perceptual*beatMult+transientKick;
       const knee=0.75;

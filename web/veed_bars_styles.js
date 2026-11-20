@@ -67,8 +67,8 @@
         const raw = core.clamp((Number(values48[bandIdx]) || 0.0) * sensitivity, 0.0, 1.0);
         const kickCurve = Math.exp(-2.2 * pos);
         const perceptual = Math.pow(raw, gamma);
-        const beatMult = 0.34 + kickPulse * (0.52 * kickCurve + 0.14) * bounce;
-        const transientKick = kickPulse * (0.18 * kickCurve * bounce);
+        const beatMult = 0.56 + kickPulse * (0.42 * kickCurve + 0.12) * bounce;
+        const transientKick = kickPulse * (0.16 * kickCurve * bounce);
         const baseEnergy = Math.min(0.35, rms * 1.35 * sensitivity);
         const val = (perceptual + baseEnergy * 0.45) * beatMult + transientKick;
         target = core.softKneeCompress(val, 0.75, bounce);

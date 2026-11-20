@@ -363,7 +363,7 @@
       const raw = clamp((Number(values48[bandIdx]) || 0.0) * sensitivity, 0.0, 1.0);
       const kickCurve = Math.exp(-2.5 * pos);
       const perceptual = Math.pow(raw, 0.95);
-      const beatMult = 0.30 + kickPulse * (0.50 * kickCurve + 0.10) * bounce;
+      const beatMult = 0.56 + kickPulse * (0.42 * kickCurve + 0.12) * bounce;
       const transientKick = kickPulse * (0.16 * kickCurve * bounce);
       const val = perceptual * beatMult + transientKick + 0.04 * styleIdx * 0.05 * raw;
       const target = softKneeCompress(val, 0.75, bounce);

@@ -405,7 +405,7 @@ def _compute_fallback_bars(values48: Any, count: int, kick_pulse: float, bounce:
         raw = clamp(float(values48[band_idx]) * sensitivity, 0.0, 1.0)
         kick_curve = math.exp(-2.5 * pos)
         perceptual = raw ** 0.95
-        beat_mult = 0.30 + kick_pulse * (0.50 * kick_curve + 0.10) * bounce
+        beat_mult = 0.56 + kick_pulse * (0.42 * kick_curve + 0.12) * bounce
         transient_kick = kick_pulse * (0.16 * kick_curve * bounce)
         val = perceptual * beat_mult + transient_kick + 0.04 * style_idx * 0.05 * raw
         target = float(soft_knee_compress(val, 0.75, bounce))
