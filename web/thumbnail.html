@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Cinzel:wght@700;800&family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/thumbnail.css?v=4">
-  <script src="/static/thumbnail.js?v=5" defer></script>
+  <link rel="stylesheet" href="/static/thumbnail.css?v=5">
+  <script src="/static/thumbnail.js?v=6" defer></script>
 </head>
 <body>
   <header class="thumb-topbar">
@@ -53,6 +53,14 @@
           <label class="text-label" for="upper-title">Tiêu đề nhỏ phía trên <em>tùy chọn</em></label><input id="upper-title" class="text-input" type="text" maxlength="32" placeholder="Ví dụ: DARK PSYCHO" autocomplete="off">
           <label class="text-label" for="subtitle">Dòng phụ</label><input id="subtitle" class="text-input" type="text" maxlength="60" value="1 HOUR OF AURA SONGS 2026" autocomplete="off">
           <label class="text-label" for="channel-brand">Tên kênh</label><input id="channel-brand" class="text-input" type="text" maxlength="24" value="majelpi" autocomplete="off">
+          <label class="check-row" for="show-infinity" style="margin-top:14px;"><input id="show-infinity" type="checkbox" checked><span><b>Hiện biểu tượng vô cực (∞)</b><small style="display:block;color:#89959d;font-size:8px;">Bỏ chọn để xóa/ẩn biểu tượng khỏi thumbnail</small></span></label>
+          <div id="infinity-input-row" style="margin-top:7px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:3px 0 5px;">
+              <label class="text-label" for="infinity-symbol" style="margin:0;">Ký hiệu / Chữ biểu tượng</label>
+              <button type="button" id="btn-reset-infinity" class="quiet-button" style="padding:0;font-size:9px;color:#a8e063;" title="Đặt lại biểu tượng vô cực">Đặt lại ∞</button>
+            </div>
+            <input id="infinity-symbol" class="text-input" type="text" maxlength="16" value="∞" placeholder="Mặc định: ∞ (hoặc gõ icon/chữ khác)" autocomplete="off">
+          </div>
           <details class="text-adjustments" open>
             <summary>Cỡ chữ &amp; vị trí dọc <span>−</span></summary>
             <div class="adjustment-block"><b>Tiêu đề chính</b>
@@ -62,6 +70,10 @@
             <div class="adjustment-block"><b>Tiêu đề nhỏ</b>
               <div class="range-row"><label for="upper-size">Cỡ chữ</label><output id="upper-size-value">54 px</output></div><input id="upper-size" class="range" type="range" min="30" max="90" step="1" value="54">
               <div class="range-row"><label for="upper-y">Vị trí dọc</label><output id="upper-y-value">765 px</output></div><input id="upper-y" class="range" type="range" min="700" max="835" step="1" value="765">
+            </div>
+            <div class="adjustment-block" id="infinity-adj-block"><b>Biểu tượng giữa (Vô cực)</b>
+              <div class="range-row"><label for="infinity-size">Cỡ biểu tượng</label><output id="infinity-size-value">112 px</output></div><input id="infinity-size" class="range" type="range" min="30" max="220" step="1" value="112">
+              <div class="range-row"><label for="infinity-y">Vị trí dọc</label><output id="infinity-y-value">710 px</output></div><input id="infinity-y" class="range" type="range" min="450" max="850" step="1" value="710">
             </div>
             <div class="adjustment-block"><b>Dòng phụ</b>
               <div class="range-row"><label for="subtitle-size">Cỡ chữ</label><output id="subtitle-size-value">30 px</output></div><input id="subtitle-size" class="range" type="range" min="18" max="48" step="1" value="30">
