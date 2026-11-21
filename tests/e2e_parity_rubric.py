@@ -192,6 +192,9 @@ def compute_frame_metrics(rgb: np.ndarray, hud_y_min_frac: float = 0.0) -> dict:
         mask[:cut_y, :] = False
         energy[:cut_y, :] = 0.0
 
+    # Suppress isolated single-pixel video compression artifacts from distorting bounding metrics
+    mask[mask.sum(axis=1) < 2, :] = False
+
     active_count = int(mask.sum())
     if active_count == 0:
         return {
