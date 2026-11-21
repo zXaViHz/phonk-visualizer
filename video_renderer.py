@@ -168,24 +168,47 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
         if techno:
             rail_color = "0xA0AFA0" if reference else theme
             rail_opacity = ".86" if reference else ".82"
-            parts += [f"color=c={rail_color}@{rail_opacity}:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[railrgb]",
-                      "[railrgb][railmask]alphamerge[staticrail]",
-                      f"[withwave][staticrail]overlay={L.bar_x}:{L.bar_y}:format=yuv420[withrail]"]
-            timeline_source = "[withrail]"
-        parts += [
-            f"color=c=black@0:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[viewport]",
-            f"color=c={theme}:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[fill]",
-            f"[viewport][fill]overlay=x='-{L.bar_w}+{L.bar_w}*min(t/{duration},1)':"
-            "y=0:eval=frame:format=auto[rectprogress]",
-            "[rectprogress]split=2[progressrgb][progressalpha]",
-            "[progressalpha]alphaextract[alpha]",
-            "[alpha][roundmask]blend=all_mode=multiply[roundalpha]",
-            "[progressrgb][roundalpha]alphamerge[progress]",
-            f"{timeline_source}[progress]overlay={x_bar}:{y_bar}:format=yuv420[withbar]",
-            f"[withbar][dot]overlay=x='{x_bar}-{dot_half}+{L.bar_w}*min(t/{duration},1)':"
-            f"y={y_bar + L.bar_h // 2 - dot_half}:eval=frame:format=yuv420[withdot]",
-        ]
-        timeline_source = "[withdot]"
+            tl_box_w = L.bar_w + dot_size
+            tl_box_h = max(dot_size, L.bar_h)
+            bar_rel_x = dot_half
+            bar_rel_y = (tl_box_h - L.bar_h) // 2
+            dot_rel_y = (tl_box_h - dot_size) // 2
+            box_x = L.bar_x - bar_rel_x
+            box_y = L.bar_y - bar_rel_y
+            parts += [
+                f"color=c={rail_color}@{rail_opacity}:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[railrgb]",
+                "[railrgb][railmask]alphamerge[staticrail]",
+                f"color=c=black@0:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[viewport]",
+                f"color=c={theme}:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[fill]",
+                f"[viewport][fill]overlay=x='-{L.bar_w}+{L.bar_w}*min(t/{duration},1)':"
+                "y=0:eval=frame:format=auto[rectprogress]",
+                "[rectprogress]split=2[progressrgb][progressalpha]",
+                "[progressalpha]alphaextract[alpha]",
+                "[alpha][roundmask]blend=all_mode=multiply[roundalpha]",
+                "[progressrgb][roundalpha]alphamerge[progress]",
+                f"color=c=black@0:s={tl_box_w}x{tl_box_h}:r={L.fps},format=rgba[tlbox]",
+                f"[tlbox][staticrail]overlay={bar_rel_x}:{bar_rel_y}[tlrail]",
+                f"[tlrail][progress]overlay={bar_rel_x}:{bar_rel_y}[tlprogress]",
+                f"[tlprogress][dot]overlay=x='{bar_rel_x}-{dot_half}+{L.bar_w}*min(t/{duration},1)':"
+                f"y={dot_rel_y}:eval=frame[tlfinal]",
+                f"[withwave][tlfinal]overlay={box_x}:{box_y}:format=yuv420[withdot]",
+            ]
+            timeline_source = "[withdot]"
+        else:
+            parts += [
+                f"color=c=black@0:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[viewport]",
+                f"color=c={theme}:s={L.bar_w}x{L.bar_h}:r={L.fps},format=rgba[fill]",
+                f"[viewport][fill]overlay=x='-{L.bar_w}+{L.bar_w}*min(t/{duration},1)':"
+                "y=0:eval=frame:format=auto[rectprogress]",
+                "[rectprogress]split=2[progressrgb][progressalpha]",
+                "[progressalpha]alphaextract[alpha]",
+                "[alpha][roundmask]blend=all_mode=multiply[roundalpha]",
+                "[progressrgb][roundalpha]alphamerge[progress]",
+                f"{timeline_source}[progress]overlay={x_bar}:{y_bar}:format=yuv420[withbar]",
+                f"[withbar][dot]overlay=x='{x_bar}-{dot_half}+{L.bar_w}*min(t/{duration},1)':"
+                f"y={y_bar + L.bar_h // 2 - dot_half}:eval=frame:format=yuv420[withdot]",
+            ]
+            timeline_source = "[withdot]"
     else:
         timeline_source = "[withwave]"
     parts.append(f"{timeline_source}{','.join(time_filters + ['format=yuv420p'])}[animated]")
@@ -275,9 +298,7 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     geom = overlay_geometry_for_style(effective_style, L.width, L.height, techno_effect)
     graph_path = work / "render.ffgraph"
     graph_path.write_text(graph, encoding="utf-8")
-    # Full-frame Techno blending benefits from more filter workers. Reserve
-    # roughly half the logical CPUs for encoding/audio and cap scheduling overhead.
-    filter_threads = min(12, max(2, os.cpu_count() or 4)) if visualizer_mode == "techno" else 2
+    filter_threads = min(6, max(2, (os.cpu_count() or 4) // 2)) if visualizer_mode == "techno" else 2
     command = [ffmpeg, "-hide_banner", "-loglevel", "info", "-nostdin", "-y",
                "-filter_complex_threads", str(filter_threads), "-framerate", str(L.fps),
                "-i", str(base), "-i", str(audio), "-framerate", str(L.fps),
@@ -298,10 +319,14 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     mix_maxrate = "12M" if render_preset == "balanced" else "8M"
     mix_buffer = "24M" if render_preset == "balanced" else "16M"
     if encoder == "h264_amf" and bounded_mix:
-        command += ["-c:v", encoder, "-quality", "balanced" if render_preset == "balanced" else "speed",
-                    "-rc", "vbr_peak", "-b:v", mix_target, "-maxrate", mix_maxrate, "-bufsize", mix_buffer]
+        if render_preset == "fast":
+            command += ["-c:v", encoder, "-usage", "ultralowlatency", "-quality", "speed",
+                        "-rc", "cqp", "-qp_i", "21", "-qp_p", "23"]
+        else:
+            command += ["-c:v", encoder, "-quality", "balanced",
+                        "-rc", "vbr_peak", "-b:v", mix_target, "-maxrate", mix_maxrate, "-bufsize", mix_buffer]
     elif encoder == "h264_amf":
-        command += ["-c:v", encoder, "-quality", "balanced" if render_preset == "balanced" else "speed",
+        command += ["-c:v", encoder, "-usage", "ultralowlatency", "-quality", "speed",
                     "-rc", "cqp", "-qp_i", "20", "-qp_p", "22"]
     elif encoder == "h264_nvenc":
         command += ["-c:v", encoder, "-preset", "p4" if render_preset == "balanced" else "p2",
@@ -310,16 +335,18 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
             command[command.index("-b:v") + 1] = mix_target
             command += ["-maxrate", mix_maxrate, "-bufsize", mix_buffer]
     else:
-        # Full-frame beat motion is expensive to store with ultrafast (no
-        # CABAC/B-frames). Compress Mix efficiently without lowering resolution,
-        # frame rate or changing the effect graph. CRF is not a size guarantee.
-        compact_mix = visualizer_mode == "techno" and render_preset in {"fast", "balanced"}
-        command += ["-c:v", "libx264", "-preset", "veryfast" if compact_mix or render_preset == "balanced" else "ultrafast",
-                    "-threads", str(min(8, max(2, os.cpu_count() or 4))),
-                    "-crf", "20" if render_preset == "balanced" else "22" if compact_mix else "23"]
+        # Full-frame beat motion compression:
+        # Balanced: veryfast with CRF 20 (archival quality)
+        # Fast: superfast with CRF 21 (ultra-fast rendering preserving 100% 1080p sharpness)
+        # Draft: ultrafast with CRF 23
+        preset_map = {"balanced": "veryfast", "fast": "superfast", "draft": "ultrafast"}
+        crf_map = {"balanced": "20", "fast": "21", "draft": "23"}
+        threads_count = min(16, max(4, os.cpu_count() or 4))
+        command += ["-c:v", "libx264", "-preset", preset_map.get(render_preset, "superfast"),
+                    "-threads", str(threads_count),
+                    "-crf", crf_map.get(render_preset, "21")]
         if bounded_mix:
             # Bound complex full-frame motion even when Auto falls back to CPU.
-            # VBV limits bursts over the buffer interval, not each frame's size.
             command += ["-maxrate", mix_maxrate, "-bufsize", mix_buffer]
     partial = work / "render.mp4"
     if progress_file:

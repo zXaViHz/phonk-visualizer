@@ -202,15 +202,26 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
             gradient_top_draw.line((0, row, width, row), fill=(*_gradient_color((top_y-row)/max_height, accent), 255))
             gradient_bottom_draw.line((0, row, width, row), fill=(*_gradient_color((row-bottom_y)/max_height, accent), 255))
 
-    # Pre-allocate reusable RGBA buffer for VEED styles (zero-copy to pipe).
-    veed_rgba_buf = np.zeros((height, width, 4), dtype=np.uint8) if bottom_beat else None
-    veed_rgba_view = memoryview(veed_rgba_buf) if veed_rgba_buf is not None else None
-    if veed_rgba_buf is not None:
-        veed_frame = Image.frombuffer("RGBA", (width, height), veed_rgba_buf.data, "raw", "RGBA", 0, 1)
-        veed_frame.readonly = 0
-        veed_draw = ImageDraw.Draw(veed_frame, "RGBA")
+    # Pre-allocate reusable buffers for bottom beat styles (zero-copy to pipe).
+    bottom_rgba_buf = np.zeros((height, width, 4), dtype=np.uint8) if (bottom_beat and not palette_bottom) else None
+    bottom_l_buf = np.zeros((height, width), dtype=np.uint8) if (bottom_beat and palette_bottom) else None
+    if bottom_rgba_buf is not None:
+        bottom_frame = Image.frombuffer("RGBA", (width, height), bottom_rgba_buf.data, "raw", "RGBA", 0, 1)
+        bottom_frame.readonly = 0
+        bottom_draw = ImageDraw.Draw(bottom_frame, "RGBA")
+        strip_h = bottom_strip_height(height) if compact_bottom else height
+        strip_offset = (height - strip_h) if compact_bottom else 0
+        bottom_out_view = memoryview(bottom_rgba_buf[strip_offset:height, :, :])
+    elif bottom_l_buf is not None:
+        bottom_frame = Image.frombuffer("L", (width, height), bottom_l_buf.data, "raw", "L", 0, 1)
+        bottom_frame.readonly = 0
+        bottom_draw = ImageDraw.Draw(bottom_frame, "L")
+        strip_h = bottom_strip_height(height) if compact_bottom else height
+        strip_offset = (height - strip_h) if compact_bottom else 0
+        bottom_out_view = memoryview(bottom_l_buf[strip_offset:height, :])
     else:
-        veed_frame = veed_draw = None
+        bottom_frame = bottom_draw = bottom_out_view = None
+        strip_offset = 0
 
     rng = random.Random(613)
     particles = [{"x": rng.random(), "y": rng.random(), "r": 1.5 + rng.random() * 4.5,
@@ -236,22 +247,26 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
     palette[4:8] = bytes((*accent[::-1], 240))
     palette[8:12] = bytes((*accent[::-1], 255))
     cyber_kernel = np.array([0.06, 0.24, 0.40, 0.24, 0.06], dtype=np.float32)
-    cyber_interp = 192
+    cyber_interp = 64
     cyber_xs = np.linspace(0, width, cyber_interp)
     cyber_idx = np.linspace(0, 31, cyber_interp)
     cyber_i0 = np.floor(cyber_idx).astype(int)
     cyber_i1 = np.clip(cyber_i0 + 1, 0, 31)
     cyber_mu = (1.0 - np.cos((cyber_idx - cyber_i0) * np.pi)) / 2.0
-    cyber_grad = Image.new("RGBA", (width, height))
-    cyber_gdraw = ImageDraw.Draw(cyber_grad)
-    for cx in range(width):
-        f = cx / max(1, width - 1)
-        r = round(255 * (1.0 - f * 0.95))
-        g = round(229 * f)
-        b = round(128 + 127 * f)
-        cyber_gdraw.line([(cx, 0), (cx, height)], fill=(r, g, b, 235))
-    cyber_mask = Image.new("L", (width, height), 0)
-    cyber_mask_draw = ImageDraw.Draw(cyber_mask)
+    cyber_poly_colors = [
+        (round(255 * (1.0 - ((cyber_xs[ci] + cyber_xs[ci + 1]) / (2 * max(1, width - 1))) * 0.95)),
+         round(229 * ((cyber_xs[ci] + cyber_xs[ci + 1]) / (2 * max(1, width - 1)))),
+         round(128 + 127 * ((cyber_xs[ci] + cyber_xs[ci + 1]) / (2 * max(1, width - 1)))),
+         235)
+        for ci in range(cyber_interp - 1)
+    ]
+    crest_colors = [
+        (round(255 * (1 - (cyber_xs[ci] / max(1, width - 1)) * 0.9)),
+         round(240 * (cyber_xs[ci] / max(1, width - 1))),
+         round(160 + 95 * (cyber_xs[ci] / max(1, width - 1))),
+         255)
+        for ci in range(0, cyber_interp - 1, 2)
+    ]
     with (log.open("w+b") if log else tempfile.TemporaryFile()) as errors:
         decoder = subprocess.Popen([ffmpeg, "-v", "error", "-nostdin", "-i", str(audio),
                                     "-t", f"{duration:.9f}", "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
@@ -299,7 +314,7 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                     # Full-width or centered HUD beat overlay leaves artwork unobscured.
                     style = normalize_beat_style(beat_style, effect)
                     if is_veed_style(style):
-                        veed_rgba_buf.fill(0)
+                        bottom_rgba_buf.fill(0)
                         frame_state = {
                             "values48": values,
                             "kick_pulse": pulse,
@@ -318,14 +333,20 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                             "dt": 1.0 / max(1, fps),
                             "buffers": veed_buffers,
                         }
-                        dispatch_veed_style(veed_frame, veed_draw, style, frame_state)
-                        veed_rgba_buf[0, 0] = (0, round(pulse * 255), 0, 0)
-                        pipe.write(veed_rgba_view)
+                        dispatch_veed_style(bottom_frame, bottom_draw, style, frame_state)
+                        bottom_rgba_buf[strip_offset, 0] = (0, round(pulse * 255), 0, 0)
+                        pipe.write(bottom_out_view)
                         continue
 
                     is_mirror = style == "mirror"
-                    frame = Image.new("L" if palette_bottom else "RGBA", (width, height))
-                    draw = ImageDraw.Draw(frame)
+                    if palette_bottom:
+                        bottom_l_buf.fill(0)
+                        frame = bottom_frame
+                        draw = bottom_draw
+                    else:
+                        bottom_rgba_buf.fill(0)
+                        frame = bottom_frame
+                        draw = bottom_draw
 
                     # Match the center-out frequency order used by the browser.
                     raw_bars = np.clip(values[band_indices] * sensitivity, 0, 1)
@@ -365,17 +386,13 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                         draw.polygon(pts_c, fill=(0, 229, 255, 195))
                         draw.line([(cyber_xs[ci], height - curve_c[ci]) for ci in range(cyber_interp)],
                                   fill=(120, 245, 255, 240), width=max(1, round_half_up(2 * res_scale)))
-                        cyber_mask.paste(0, (0, 0, width, height))
-                        pts_p = [(0, height)] + [(cyber_xs[ci], height - curve_p[ci]) for ci in range(cyber_interp)] + [(width, height)]
-                        cyber_mask_draw.polygon(pts_p, fill=235)
-                        frame.paste(cyber_grad, (0, 0), cyber_mask)
-                        for ci in range(0, cyber_interp - 1, 2):
-                            f = cyber_xs[ci] / max(1, width - 1)
-                            r = round(255 * (1 - f * 0.9))
-                            g = round(240 * f)
-                            b = round(160 + 95 * f)
+                        for ci in range(cyber_interp - 1):
+                            x0, x1 = cyber_xs[ci], cyber_xs[ci + 1]
+                            y0, y1 = height - curve_p[ci], height - curve_p[ci + 1]
+                            draw.polygon([(x0, height), (x0, y0), (x1, y1), (x1, height)], fill=cyber_poly_colors[ci])
+                        for idx, ci in enumerate(range(0, cyber_interp - 1, 2)):
                             draw.line([(cyber_xs[ci], height - curve_p[ci]), (cyber_xs[ci + 1], height - curve_p[ci + 1])],
-                                      fill=(r, g, b, 255), width=max(2, round_half_up(3 * res_scale)))
+                                      fill=crest_colors[idx], width=max(2, round_half_up(3 * res_scale)))
                     else:
                         for i, extent in enumerate(heights):
                             if style == "blocks":
@@ -406,12 +423,11 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                                                fill=1 if palette_bottom else (*accent, 240))
                     if effect == "cyber":
                         _draw_cyber_hud(draw, width, height, pulse, frame_index, fps)
-                    if compact_bottom:
-                        # Retain original drawing coordinates and pixels; omit only
-                        # empty rows from the pipe. FFmpeg places this strip lower.
-                        frame = frame.crop((0, height-bottom_strip_height(height), width, height))
-                    frame.putpixel((0, 0), 3 if palette_bottom else (0, round(pulse * 255), 0, 0))
-                    pipe.write(frame.tobytes())
+                    if palette_bottom:
+                        bottom_l_buf[strip_offset, 0] = 3
+                    else:
+                        bottom_rgba_buf[strip_offset, 0] = (0, round(pulse * 255), 0, 0)
+                    pipe.write(bottom_out_view)
                     if palette_bottom:
                         palette[12:16] = bytes((0, round(pulse * 255), 0, 0))
                         pipe.write(palette)

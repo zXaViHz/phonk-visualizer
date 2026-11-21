@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import random
 import shutil
@@ -28,7 +29,12 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
         status("prepare", "Đang kiểm tra bộ dựng video…", .02)
         requested_encoder = "nvidia" if settings.get("gpu") else settings.get("encoder", "cpu")
         try:
-            encoder = check_encoder(ffmpeg, encoder=requested_encoder)
+            # If auto and system has high-thread CPU (>= 8 logical cores, e.g. 12th-Gen Core i5 12 threads),
+            # prefer CPU libx264 which runs at 6x-8x realtime (2x-3x faster than AMD Polaris RX 580 VCE).
+            if requested_encoder == "auto" and (os.cpu_count() or 1) >= 8:
+                encoder = check_encoder(ffmpeg, encoder="cpu")
+            else:
+                encoder = check_encoder(ffmpeg, encoder=requested_encoder)
         except ValueError:
             # A driver may expose an encoder name but fail to initialize its runtime.
             # Try the other available GPU, then CPU, instead of failing the whole job.

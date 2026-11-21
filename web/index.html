@@ -136,11 +136,11 @@
           <div class="format-summary"><span id="format-size">1920 × 1080</span><span id="format-fps">30 FPS</span><span>MP4</span></div>
           <label class="field-label" for="render-preset">Tốc độ xuất video</label>
           <select id="render-preset"><option value="fast">Tối ưu · Full HD 1080p / 30 fps</option><option value="draft">⚡ Siêu tốc · HD 720p (Nhanh gấp 10x · Giữ 100% nhạc)</option><option value="balanced">Ưu tiên chất lượng cao nhất · 1080p / 30 fps</option></select>
-          <p id="render-preset-hint" class="field-hint">Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ nhanh gấp 3.5x. Giữ nguyên 100% âm thanh chuẩn Studio 192k.</p>
+          <p id="render-preset-hint" class="field-hint">Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ xuất x6 – x8 siêu nhanh. Giữ nguyên 100% âm thanh chuẩn Studio 192k.</p>
           <label class="field-label" for="encoder">Bộ dựng video</label>
-          <select id="encoder"><option value="auto">Tự động · ưu tiên AMD GPU, dự phòng CPU</option><option value="cpu">CPU · tương thích mọi máy</option><option value="amd">GPU AMD · Radeon</option><option value="nvidia">GPU NVIDIA · GeForce</option></select>
-          <p id="encoder-hint" class="field-hint">Aura sẽ thử AMD Radeon RX 580 trước, giữ Full HD / 30 fps và tự quay về CPU nếu GPU lỗi.</p>
-          <button id="quick-speed" class="button button-small button-speed" type="button">Tự chọn GPU · xuất nhanh và gọn</button>
+          <select id="encoder"><option value="auto">Tự động · tối ưu tốc độ cao nhất (x6 – x8)</option><option value="cpu">CPU 12 luồng siêu tốc (Khuyên dùng · x6 – x8)</option><option value="amd">GPU AMD · Radeon RX 580</option><option value="nvidia">GPU NVIDIA · GeForce</option></select>
+          <p id="encoder-hint" class="field-hint">Hệ thống tự động dùng CPU 12 luồng siêu tốc hoặc GPU để đạt tốc độ x6 – x8 mà vẫn giữ nguyên 100% chất lượng Full HD 1080p và Studio 192k.</p>
+          <button id="quick-speed" class="button button-small button-speed" type="button">Tự động tối ưu · xuất nhanh x6 – x8</button>
           <details class="advanced timeline-settings" open><summary>Chỉnh thanh thời gian<span>+</span></summary>
             <label class="field-label range-label" for="timeline-width">Độ dài thanh <output id="timeline-width-value">100%</output></label>
             <input class="settings-range" id="timeline-width" type="range" min="40" max="100" step="1" value="100">

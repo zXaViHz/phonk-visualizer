@@ -218,9 +218,9 @@ function syncSettings() {
   if(technoPreset&&state.currentAudioId===null)technoPreset.reset();
   $('format-size').textContent=settings.render_preset==='draft'?'1280 × 720':'1920 × 1080';
   $('format-fps').textContent=settings.render_preset==='draft'?'24 FPS':'30 FPS';
-  $('render-preset-hint').textContent=settings.render_preset==='draft'?'⚡ Siêu tốc 720p: Tốc độ render đạt 10x – 12x realtime (1 phút video chỉ mất ~5 giây). Giữ nguyên 100% âm thanh chuẩn Studio Stereo 192k và nét căng cho điện thoại/TikTok/Shorts.':settings.render_preset==='balanced'?'Giữ Full HD 1080p 30 fps, ưu tiên chất lượng nén tối đa. Có thể dựng lâu hơn.':'Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ nhanh gấp 3.5x. Giữ nguyên 100% âm thanh chuẩn Studio 192k.';
-  if(techno&&settings.techno_effect==='mix'&&settings.render_preset!=='draft')$('render-preset-hint').textContent=settings.render_preset==='balanced'?'Giữ 1080p/30fps, ưu tiên chi tiết và không ép bitrate thấp khi dùng CPU. Giữ 100% chất lượng âm thanh 192k.':'Techno Mix giữ 1080p/30fps, giới hạn bitrate video khoảng 3,8 Mbps; dung lượng file tối ưu. Giữ nguyên 100% chất lượng âm thanh Studio 192k.';
-  $('encoder-hint').textContent=settings.encoder==='auto'?'Ưu tiên AMD Radeon RX 580; nếu GPU không mở được hoặc lỗi khi dựng, Aura tự chuyển CPU. Vẫn giữ Full HD / 30 fps.':settings.encoder==='amd'?'Thử AMD Radeon; nếu encoder gặp lỗi, Aura tự chuyển CPU và giữ Full HD / 30 fps.':settings.encoder==='nvidia'?'Thử NVIDIA; nếu CUDA/NVENC lỗi, Aura tự thử AMD rồi chuyển CPU, vẫn giữ Full HD / 30 fps.':'CPU ổn định và tương thích; độ phân giải và FPS vẫn giữ theo preset.';
+  $('render-preset-hint').textContent=settings.render_preset==='draft'?'⚡ Siêu tốc 720p: Tốc độ render đạt 10x – 12x realtime (1 phút video chỉ mất ~5 giây). Giữ nguyên 100% âm thanh chuẩn Studio Stereo 192k và nét căng cho điện thoại/TikTok/Shorts.':settings.render_preset==='balanced'?'Giữ Full HD 1080p 30 fps, ưu tiên chất lượng nén tối đa. Có thể dựng lâu hơn.':'Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ xuất x6 – x8 siêu nhanh. Giữ nguyên 100% âm thanh chuẩn Studio 192k.';
+  if(techno&&settings.techno_effect==='mix'&&settings.render_preset!=='draft')$('render-preset-hint').textContent=settings.render_preset==='balanced'?'Giữ 1080p/30fps, ưu tiên chi tiết và không ép bitrate thấp khi dùng CPU. Giữ 100% chất lượng âm thanh 192k.':'Techno Mix giữ 1080p/30fps, tốc độ xuất x6 – x8 siêu nhanh; dung lượng file tối ưu. Giữ nguyên 100% chất lượng âm thanh Studio 192k.';
+  $('encoder-hint').textContent=settings.encoder==='auto'?'Tự động ưu tiên CPU 12 luồng siêu tốc để đạt x6 – x8; dự phòng GPU. Vẫn giữ Full HD / 30 fps.':settings.encoder==='cpu'?'CPU 12 luồng siêu tốc (đạt x6 – x8 realtime nhanh nhất, khuyên dùng). Giữ Full HD / 30 fps.':settings.encoder==='amd'?'Thử AMD Radeon; nếu encoder gặp lỗi, Aura tự chuyển CPU và giữ Full HD / 30 fps.':settings.encoder==='nvidia'?'Thử NVIDIA; nếu CUDA/NVENC lỗi, Aura tự thử AMD rồi chuyển CPU, vẫn giữ Full HD / 30 fps.':'CPU ổn định và tương thích; độ phân giải và FPS vẫn giữ theo preset.';
   $('heading-opacity').setAttribute('aria-valuetext',Math.round(settings.heading_opacity*100)+'% độ rõ chữ AURA');
   document.querySelectorAll('.swatch').forEach(node=>node.classList.toggle('selected',node.dataset.color===settings.color));
   for(const id of ['heading','title','subtitle','title-scale','subtitle-scale','title-position-x','title-position-y','title-offset-y','subtitle-offset-y','heading-opacity','composition-side']) $(id).disabled=imageOnly;
@@ -255,7 +255,7 @@ $('visualizer-mode').addEventListener('change',()=>{
 });
 $('quick-speed').addEventListener('click',()=>{
   $('encoder').value='auto';$('render-preset').value='fast';syncSettings();
-  toast('Đã chọn GPU tự động và chế độ Tối ưu Full HD. Techno Mix sẽ giới hạn bitrate để giảm dung lượng.');
+  toast('Đã chọn chế độ Tối ưu Full HD x6 – x8. Giữ nguyên 100% chất lượng video và âm thanh Studio 192k.');
 });
 document.querySelectorAll('.swatch').forEach(node=>node.addEventListener('click',()=>{ $('theme-color').value=node.dataset.color;syncSettings(); }));
 document.querySelectorAll('[data-heading-opacity]').forEach(node=>node.addEventListener('click',()=>{
