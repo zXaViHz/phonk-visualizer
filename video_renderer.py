@@ -35,11 +35,12 @@ def elapsed_expression(hours: bool) -> str:
 def techno_background(width: int, height: int, effect: str, shake: float):
     """One source for the exported and live-preview background layers."""
     rest_w, rest_h = round(width * 1.025 / 2) * 2, round(height * 1.025 / 2) * 2
-    peak = {"pulse": 1.12, "glitch": 1.10, "dream": 1.065, "strobe": 1.105, "mix": 1.125, "cyber": 1.14}.get(effect, 1.12)
+    peak = {"pulse": 1.14, "glitch": 1.12, "dream": 1.075, "strobe": 1.12, "mix": 1.16, "cyber": 1.18}.get(effect, 1.14)
     zoom = 1.025 + (peak - 1.025) * max(0, shake)
     peak_w, peak_h = round(width * zoom / 2) * 2, round(height * zoom / 2) * 2
-    factor = {"pulse": 1., "glitch": 1.45, "dream": .42, "strobe": .8, "cyber": 1.25}.get(effect, 1.)
-    offset = round((18 if effect in {"mix", "cyber"} else 8) * max(0, shake) * factor)
+    factor = {"pulse": 1., "glitch": 1.35, "dream": .45, "strobe": .85, "mix": 1.0, "cyber": 1.25}.get(effect, 1.)
+    base_offset = 32 if effect in {"mix", "cyber"} else 16
+    offset = round(base_offset * max(0, shake) * factor)
     rest = (f"scale={rest_w}:{rest_h}:flags=lanczos,crop={width}:{height}:(iw-ow)/2:(ih-oh)/2,"
             "eq=brightness=0:contrast=1.04")
     peak = f"scale={peak_w}:{peak_h}:flags=lanczos,eq=brightness=0.22:contrast=1.22:saturation=1.35"

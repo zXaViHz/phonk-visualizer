@@ -279,14 +279,19 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                 # compressed masters where log-frequency values saturate.
                 kick = min(1.0, float(np.sqrt(np.sum(magnitudes[2:9] ** 2))) * 3)
                 rise = kick - previous_kick
-                min_interval_frames = max(2, round(fps * 0.095))
-                transient_threshold = max(0.028, kick_average * 0.14)
-                onset = (kick > 0.04 and (frame_index - last_beat_frame) >= min_interval_frames
-                         and rise > transient_threshold)
+                min_interval_frames = max(2, round(fps * 0.065))
+                transient_threshold = max(0.024, kick_average * 0.12)
+                is_transient = (rise > transient_threshold and kick > 0.035)
+                is_high_beat = (kick > max(0.12, kick_average * 1.10) and rise > 0.008)
+                is_peak_impact = (kick > max(0.24, kick_average * 1.28))
+                onset = ((frame_index - last_beat_frame) >= min_interval_frames
+                         and (is_transient or is_high_beat or is_peak_impact))
                 pulse *= math.exp(-1 / (fps * (0.16 if effect == "dream" else 0.095)))
                 if onset:
                     last_beat_frame = frame_index
-                    pulse = min(1.0, (0.60 + kick * 0.70) * bounce)
+                    pulse = min(1.0, (0.68 + kick * 0.72) * bounce)
+                elif kick > 0.18:
+                    pulse = max(pulse, min(0.65, (kick - 0.12) * 1.25 * bounce))
                 kick_average += (kick - kick_average) * (1 - math.exp(-1 / (fps * 0.35)))
                 previous_kick = kick
 

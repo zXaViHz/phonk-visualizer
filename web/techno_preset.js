@@ -65,7 +65,7 @@ class TechnoVisualizerPreset {
   }
 
   reset() {
-    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=-1000;this.currentEffect=null;this.smoothedBars.fill(0);this.bottomBars.fill(0);this.veedBuffers=this.createVeedBuffers();this.veedBars=this.veedBuffers.smoothed;this.frameCount=0;this.lastBeatStyle=null;this.kickAverage=0;this.lastRenderTime=null;this.mixSpectrum?.reset();
+    this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=-1000;this.currentEffect=null;this.smoothedBars.fill(0);this.bottomBars.fill(0);this.veedBuffers=this.createVeedBuffers();this.veedBars=this.veedBuffers.smoothed;this.frameCount=0;this.lastBeatStyle=null;this.kickAverage=0;this.lastRenderTime=null;this.kickHistory=[];this.lastAnchorElapsed=null;this.lastAnchorPerf=null;this.mixSpectrum?.reset();
   }
 
   resolveValues48(freqData, bandValues) {
@@ -107,23 +107,47 @@ class TechnoVisualizerPreset {
     const fps=Math.max(1,Number(options.fps)||30);
     const deterministic=!options.live&&options.elapsed!==undefined;
     const frameIndex=options.frameIndex!==undefined?Math.max(0,Math.trunc(options.frameIndex)):(deterministic?Math.max(0,Math.floor(options.elapsed*fps+1e-7)):this.frameCount);
-    // In live playback, use performance.now() so every animation frame syncs with
-    // audio output instead of the 150-250ms stepping jitter of HTMLMediaElement.currentTime.
-    const now=(options.live||options.elapsed===undefined)?performance.now():frameIndex*1000/fps;
+    let mediaSeconds=options.elapsed!==undefined?options.elapsed:(frameIndex/fps);
+    if(options.live&&options.elapsed!==undefined){
+      if(this.lastAnchorElapsed!==options.elapsed){
+        this.lastAnchorElapsed=options.elapsed;
+        this.lastAnchorPerf=performance.now();
+      }
+      const perfDelta=Math.max(0,Math.min(.25,(performance.now()-(this.lastAnchorPerf||performance.now()))/1000));
+      mediaSeconds=options.elapsed+perfDelta;
+    }
+    const now=deterministic?frameIndex*1000/fps:mediaSeconds*1000;
     if(this.lastRenderTime!==null&&now<this.lastRenderTime)this.reset();
     this.selectEffect(effect);
     const dt=this.lastRenderTime!==null?Math.max(.001,Math.min(.1,(now-this.lastRenderTime)/1000)):1/fps;
     this.lastRenderTime=now;
-    this.frameCount=(options.live||options.elapsed===undefined)?this.frameCount+1:frameIndex+1;
+    this.frameCount=deterministic?frameIndex+1:this.frameCount+1;
     let energy=0;
     for(let i=2;i<=8;i++)energy+=options.analysis?(options.analysis.magnitudes[i]||0)**2:10**(((freqData?.[i]||0)/255*70-100)/10);
     const kickEnergy=Math.min(1,Math.sqrt(energy)*3);
-    const rise=kickEnergy-this.prevKickEnergy;
-    const minIntervalMs=(Math.max(2,Math.round(fps*0.095))*1000/fps)-0.5;
-    const transientThreshold=Math.max(0.028,this.kickAverage*0.14);
-    const onset=kickEnergy>0.04&&(now-this.lastBeatTime)>=minIntervalMs&&rise>transientThreshold;
+    let baselineKick=this.prevKickEnergy;
+    if(options.live){
+      if(!this.kickHistory)this.kickHistory=[];
+      this.kickHistory.push({t:now,val:kickEnergy});
+      while(this.kickHistory.length>1&&(now-this.kickHistory[0].t)>40){
+        this.kickHistory.shift();
+      }
+      baselineKick=this.kickHistory[0].val;
+    }
+    const rise=kickEnergy-baselineKick;
+    const minIntervalMs=(Math.max(2,Math.round(fps*0.065))*1000/fps)-0.5;
+    const transientThreshold=Math.max(0.024,this.kickAverage*0.12);
+    const isTransient=(rise>transientThreshold&&kickEnergy>0.035);
+    const isHighBeat=(kickEnergy>Math.max(0.12,this.kickAverage*1.10)&&rise>0.008);
+    const isPeakImpact=(kickEnergy>Math.max(0.24,this.kickAverage*1.28));
+    const onset=(now-this.lastBeatTime)>=minIntervalMs&&(isTransient||isHighBeat||isPeakImpact);
     this.kickPulse*=Math.exp(-dt/(effect==='dream'?.16:.095));
-    if(onset){this.lastBeatTime=now;this.kickPulse=Math.min(1,(.60+kickEnergy*.70)*bounce);}
+    if(onset){
+      this.lastBeatTime=now;
+      this.kickPulse=Math.min(1,(.68+kickEnergy*.72)*bounce);
+    }else if(kickEnergy>0.18){
+      this.kickPulse=Math.max(this.kickPulse,Math.min(0.65,(kickEnergy-0.12)*1.25*bounce));
+    }
     this.kickAverage+=(kickEnergy-this.kickAverage)*(1-Math.exp(-dt/.35));
     this.prevKickEnergy=kickEnergy;
     const shake=Math.max(0,Number(options.shakeIntensity??.65));
@@ -143,15 +167,15 @@ class TechnoVisualizerPreset {
       // The layers are generated using the exporter's own FFmpeg color and
       // scaling filters. No extra CSS saturation, tilt or unrelated clock.
       ctx.drawImage(options.layers.rest,0,0,width,height);
-      const peak=options.layers.peak,seconds=now/1000,offset=options.layers.shake_px;
+      const peak=options.layers.peak,seconds=mediaSeconds,offset=options.layers.shake_px;
       const x=Math.max(0,Math.min(peak.width-width,Math.trunc((peak.width-width)/2+offset*Math.sin(seconds*37))));
       const y=Math.max(0,Math.min(peak.height-height,Math.trunc((peak.height-height)/2+offset*Math.sin(seconds*43))));
       ctx.save();ctx.globalAlpha=Math.round(this.kickPulse*255)/255;
       ctx.drawImage(peak,x,y,width,height,0,0,width,height);ctx.restore();
     }else if(bgMedia){
-      const scale=1.025+this.kickPulse*(mix?.10:profile.zoom)*shake;
-      const shakeX=Math.sin(now*.047)*motion*(mix?26:18),shakeY=Math.cos(now*.061)*motion*(mix?16:10);
-      const tilt=Math.sin(now*.035)*motion*.006;
+      const scale=1.025+this.kickPulse*(mix?.13:profile.zoom)*shake;
+      const shakeX=Math.sin(mediaSeconds*37)*motion*(mix?32:18),shakeY=Math.cos(mediaSeconds*43)*motion*(mix?22:12);
+      const tilt=Math.sin(mediaSeconds*31)*motion*.006;
       ctx.save();ctx.translate(width/2+shakeX,height/2+shakeY);ctx.rotate(tilt);ctx.scale(scale,scale);
       const tonal=effect==='dream'?'hue-rotate(18deg) saturate(145%)':effect==='glitch'?'hue-rotate(5deg) saturate(135%)':effect==='cyber'?'hue-rotate(345deg) saturate(140%) contrast(110%)':'';
       ctx.filter=`${tonal} brightness(${100+Math.round(this.kickPulse*(18+profile.flash*26))}%) contrast(${106+Math.round(this.kickPulse*18)}%) saturate(${110+Math.round(this.kickPulse*28)}%)`;
