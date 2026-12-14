@@ -91,7 +91,7 @@
   }
 
   function bottomStripHeight(height) {
-    const fraction = height <= 120 ? 0.32 : 0.68;
+    const fraction = 0.32;
     return Math.min(height, Math.max(2, Math.ceil((height * fraction + 4) / 2) * 2));
   }
 
@@ -121,6 +121,13 @@
     if (!ALL_BEAT_STYLE_IDS.includes(norm)) norm = 'classic';
     const w = Math.trunc(width);
     const h = Math.trunc(height);
+    if (effect === 'aura_wave') {
+      const strip = Math.min(h, 2 * Math.ceil((h * .44 + 4) / 2));
+      return {style:norm, hudX:0, hudY:h-strip, hudW:w, hudH:strip, x:0, y:h-strip,
+              width:w, height:strip, pipeW:w, pipeH:strip, pipeWidth:w, pipeHeight:strip,
+              overlayX:0, overlayY:h-strip, compactBottom:false, pixelFormat:'rgba', isCircular:false};
+    }
+    const indexedAligned = ['veed_formation_thin_aligned', 'veed_formation_aligned'].includes(norm);
 
     if (effect === 'cyber') {
       const hudW = w + (w % 2);
@@ -132,7 +139,7 @@
         pipeW: hudW, pipeH: hudH, pipeWidth: hudW, pipeHeight: hudH,
         overlayX: 0, overlayY: 0,
         compactBottom: false,
-        pixelFormat: 'rgba',
+        pixelFormat: indexedAligned ? 'pal8' : 'rgba',
         isCircular: false,
       };
     }
@@ -175,14 +182,15 @@
       const hudH = Math.max(2, roundHalfUp(h * 0.40 / 2.0) * 2);
       const hudX = 0;
       const hudY = h - hudH;
+      const cropTop = indexedAligned ? Math.floor(hudH * .52 / 2) * 2 : 0;
       return {
         style: norm,
         hudX, hudY, hudW, hudH,
         x: hudX, y: hudY, width: hudW, height: hudH,
-        pipeW: hudW, pipeH: hudH, pipeWidth: hudW, pipeHeight: hudH,
-        overlayX: hudX, overlayY: hudY,
+        pipeW: hudW, pipeH: hudH - cropTop, pipeWidth: hudW, pipeHeight: hudH - cropTop,
+        overlayX: hudX, overlayY: hudY + cropTop,
         compactBottom: false,
-        pixelFormat: 'rgba',
+        pixelFormat: indexedAligned ? 'pal8' : 'rgba',
         isCircular: false,
       };
     }

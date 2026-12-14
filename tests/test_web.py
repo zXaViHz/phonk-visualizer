@@ -131,7 +131,7 @@ class WebTests(unittest.TestCase):
 
     def test_local_origin_and_static_assets(self):
         self.assertEqual(self.client.get("/").status_code, 200)
-        self.assertIn("Tạo chất riêng", self.client.get("/").text)
+        self.assertIn("<h1>Studio dựng video</h1>", self.client.get("/").text)
         self.assertEqual(self.client.get("/static/app.js").status_code, 200)
         self.assertEqual(self.client.get("/fonts/Montserrat-Black.ttf").status_code, 200)
         self.assertEqual(self.client.get("/api/health", headers={"Host": "example.com"}).status_code, 400)

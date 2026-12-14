@@ -1,6 +1,8 @@
 """Canonical 15 VEED.io Sound Wave registry, geometry, color derivation, and math helpers."""
 from __future__ import annotations
 
+from config import VIZZY
+
 from dataclasses import dataclass
 import math
 from typing import Any
@@ -114,9 +116,14 @@ def clamp(value: float, low: float, high: float) -> float:
 
 
 def bottom_strip_height(height: int) -> int:
-    """Even-sized lossless transport crop, sized to fit the beat visualizer."""
-    fraction = 0.32 if height <= 120 else 0.68
-    return min(height, max(2, math.ceil((height * fraction + 4) / 2) * 2))
+    """Keep legacy bars and their caps, omitting only transparent upper rows.
+
+    Heights are bounded by 0.25 * HUD height. Mirror is centered at 0.85,
+    while blocks may extend by one 0.022-height unit. A 0.32 strip plus
+    four pixels covers both, including line widths at 720p and 1080p.
+    Even boundaries preserve chroma alignment in the YUV420 compositor.
+    """
+    return min(height, max(2, math.ceil((height * 0.32 + 4) / 2) * 2))
 
 
 def is_veed_style(style: str) -> bool:
@@ -144,6 +151,29 @@ def overlay_geometry_for_style(style: str, width: int, height: int, effect: str 
     w = int(width)
     h = int(height)
 
+    if effect in VIZZY:
+        # A small strip at the right of the cover includes the 180px maximum excursion.
+        segments = VIZZY[effect][3]
+        xs, ys = [], []
+        for x0,y0,x1,y1,dx,dy,thickness,_ in segments:
+            for a,b in ((x0,y0),(x1,y1)):
+                for level in (0,245):
+                    xs.extend((a+dx*level-thickness,a+dx*level+thickness))
+                    ys.extend((b+dy*level-thickness,b+dy*level+thickness))
+        x = max(0,2*math.floor(min(xs)*w/1920/2))
+        y = max(0,2*math.floor(min(ys)*h/1080/2))
+        sw = min(w,2*math.ceil(max(xs)*w/1920/2))-x
+        sh = min(h,2*math.ceil(max(ys)*h/1080/2))-y
+        return OverlayGeometry(norm,x,y,sw,sh,sw,sh,x,y,False,"rgba",False)
+    if effect == "aura_wave":
+        strip = min(h, 2 * math.ceil((h * .44 + 4) / 2))
+        return OverlayGeometry(norm, 0, h-strip, w, strip, w, strip, 0, h-strip, False, "rgba", False)
+
+    # Aligned VEED bars draw only primary@95%, between 0.53 and 0.92 of
+    # their original HUD. Keep the drawing canvas intact; transport the
+    # lower part losslessly as palette indices, including the pulse marker.
+    indexed_aligned = norm in {"veed_formation_thin_aligned", "veed_formation_aligned"}
+
     if effect == "cyber":
         hud_w = w + (w % 2)
         hud_h = h + (h % 2)
@@ -158,7 +188,7 @@ def overlay_geometry_for_style(style: str, width: int, height: int, effect: str 
             overlay_x=0,
             overlay_y=0,
             compact_bottom=False,
-            pixel_format="rgba",
+            pixel_format="pal8" if indexed_aligned else "rgba",
             is_circular=False,
         )
 
@@ -213,11 +243,11 @@ def overlay_geometry_for_style(style: str, width: int, height: int, effect: str 
             hud_w=hud_w,
             hud_h=hud_h,
             pipe_w=hud_w,
-            pipe_h=hud_h,
+            pipe_h=hud_h - (math.floor(hud_h * .52 / 2) * 2) if indexed_aligned else hud_h,
             overlay_x=hud_x,
-            overlay_y=hud_y,
+            overlay_y=hud_y + (math.floor(hud_h * .52 / 2) * 2) if indexed_aligned else hud_y,
             compact_bottom=False,
-            pixel_format="rgba",
+            pixel_format="pal8" if indexed_aligned else "rgba",
             is_circular=False,
         )
 

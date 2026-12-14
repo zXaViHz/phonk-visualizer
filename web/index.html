@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#101314">
   <title>Aura Studio — Tạo video nhạc của bạn</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css?v=12">
+  <link rel="stylesheet" href="/static/style.css?v=15">
   <script src="/static/spectrum.js?v=3" defer></script>
-  <script src="/static/veed_styles_core.js?v=3" defer></script>
-  <script src="/static/veed_bars_styles.js?v=2" defer></script>
+  <script src="/static/veed_styles_core.js?v=5" defer></script>
+  <script src="/static/veed_bars_styles.js?v=3" defer></script>
   <script src="/static/veed_wave_styles.js?v=1" defer></script>
-  <script src="/static/techno_preset.js?v=12" defer></script>
-  <script src="/static/app.js?v=26" defer></script>
+  <script src="/static/techno_preset.js?v=15" defer></script>
+  <script src="/static/phonk_aura.js?v=9" defer></script>
+  <script src="/static/app.js?v=46" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,11 +41,12 @@
   </header>
 
   <main class="studio">
-    <div class="page-heading"><div><div class="eyebrow">YOUR IMAGE. YOUR SOUND.</div><h1>Tạo chất riêng cho bản mix.</h1><p>Thêm ảnh, chọn nhạc. Để phần còn lại cho Aura.</p></div><button id="reset-button" class="button button-ghost"><svg><use href="#i-plus"/></svg>Bản dựng mới</button></div>
+    <div class="page-heading"><div><h1>Studio dựng video</h1><p>Chọn ảnh và nhạc, chỉnh sóng trong khung xem trước rồi xuất MP4.</p></div><div class="project-actions"><a class="button button-ghost" href="#playlist-heading"><svg><use href="#i-music"/></svg>Danh sách nhạc</a><button id="reset-button" class="button button-ghost"><svg><use href="#i-plus"/></svg>Bản dựng mới</button></div></div>
     <div id="system-message" class="system-message" hidden role="alert"></div>
     <div class="workspace">
-      <aside class="design-panel panel">
-        <section class="design-section">
+      <aside class="design-panel panel" aria-label="Bảng chỉnh sửa">
+        <nav class="edit-nav" aria-label="Đi tới nhóm cài đặt"><a href="#edit-image">Ảnh</a><a href="#edit-effect">Hiệu ứng</a><a href="#edit-export">Đầu ra</a><a class="mobile-preview" href="#preview-heading">Xem thử ↗</a></nav>
+        <section id="edit-image" class="design-section">
           <div class="section-heading"><h2><span class="step-number">01</span>Ảnh thumbnail</h2><span class="small-label">JPG · PNG · WEBP</span></div>
           <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
           <button id="image-drop" class="image-drop drop-zone" type="button"><span class="upload-icon"><svg><use href="#i-image"/></svg></span><strong>Thả ảnh vào đây</strong><span>hoặc <span class="accent-text">chọn ảnh từ máy</span></span><small>Ảnh ngang sẽ đẹp hơn · tối đa 30 MB</small></button>
@@ -57,14 +59,18 @@
           <label class="field-label range-label" for="char-zoom">Zoom c&#x1EAD;n nh&#xE2;n v&#x1EAD;t <output id="char-zoom-value">1.35&#215;</output></label><input class="settings-range" id="char-zoom" type="range" min="1" max="2" step="0.05" value="1.35">
           <p id="mode-hint" class="field-hint">Giữ ảnh gốc, thêm tiêu đề theo bố cục mẫu.</p>
         </section>
-        <section class="design-section">
-          <div class="section-heading"><h2><span class="step-number">02</span>Chữ &amp; màu sắc</h2><span class="small-label">TÙY CHỈNH</span></div>
+        <section id="edit-effect" class="design-section">
+          <div class="section-heading"><h2><span class="step-number">02</span>Hiệu ứng &amp; bố cục</h2></div>
           <label class="field-label" for="visualizer-mode">Preset hiệu ứng</label>
-          <select id="visualizer-mode"><option value="phonk">Phonk · hiệu ứng hiện tại</option><option value="techno">Techno · Nocturn Dark</option><option value="techno_mix">Techno Mix · ảnh và beat</option></select>
+          <select id="visualizer-mode"><option value="phonk">Phonk cổ điển</option><option value="phonk-aura">Phonk AURA</option><option value="techno">Techno · Nocturn Dark</option><option value="vizzy">Vizzy</option><option value="techno_mix">Techno Mix · ảnh và beat</option></select>
           <label class="intro-animation-toggle"><input id="intro-animation" type="checkbox" checked><span><b>Chuy&#x1EC3;n &#x111;&#x1ED9;ng m&#x1EDF; &#x111;&#x1EA7;u</b><small>Ch&#x1EEF; v&#xE0; b&#x1EA3;ng k&#xED;nh m&#x1EDD; hi&#x1EC7;n d&#x1EA7;n trong 2 gi&#xE2;y &#x111;&#x1EA7;u</small></span></label>
+          <div id="aura-layouts"><h3 class="control-title">Bố cục Phonk AURA</h3><div class="layout-choices"><button type="button" id="quick-aura-center" class="layout-card" disabled aria-label="Phonk AURA · Bìa giữa, sóng trắng"><i class="layout-sample center-sample" aria-hidden="true"></i><strong>Bìa giữa</strong><small>Sóng trắng ngang ảnh</small></button></div></div>
+          <button type="button" id="quick-aura-wave" class="button button-small button-ghost" aria-pressed="false">Sóng Phonk Đen Trắng</button>
+          <div id="vizzy-picker" hidden><label class="field-label" for="vizzy-effect">Preset Vizzy</label><select id="vizzy-effect"><option value="record_label">Record Label Template 5</option><option value="white_visualizer">White Visualizer</option><option value="syrex">Syrex · Catch Me</option><option value="neon_drink">Neon Drink Square</option><option value="aria_edge">Aria Edge Detection</option><option value="anime_dubstep">Anime Dubstep · Yidhari</option></select></div>
+          <div id="phonk-aura-controls" hidden></div>
           <div id="techno-controls" class="techno-controls" hidden>
             <label class="field-label" for="techno-effect">Kiểu hiệu ứng</label>
-            <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option><option value="cyber">Hard Techno Cyber · Tia sét, Cyber HUD &amp; Neon đôi</option></select>
+            <select id="techno-effect"><option value="pulse">Beat Pulse · nảy và rung theo beat</option><option value="aura_wave">Sóng Phonk Đen Trắng</option><option value="glitch">Digital Glitch · lệch màu, quét số</option><option value="dream">Dream Bloom · glow mềm, chuyển động êm</option><option value="strobe">Night Drive · flash mạnh theo kick</option><option value="cyber">Hard Techno Cyber · Tia sét, Cyber HUD &amp; Neon đôi</option></select>
             <label class="field-label" for="techno-beat-style">Kiểu beat nhạc</label>
             <select id="techno-beat-style">
               <option value="cyber_wave">Cyber Dual Wave (Sóng dải lụa Hồng - Lam)</option>
@@ -92,6 +98,7 @@
             <div id="techno-beat-style-grid" class="beat-style-grid" role="group" aria-label="Bộ sưu tập kiểu sóng nhạc"></div>
             <p class="field-hint">Techno Mix dùng khối nhịp mặc định. Các kiểu ở đáy giữ ảnh rõ, không phủ tiêu đề mới. Rung 0× để tắt chuyển động ảnh.</p>
             <p id="techno-effect-hint" class="field-hint">Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.</p>
+            <div id="record-fields" hidden><label for="record-artist">Nghệ sĩ</label><input type="text" id="record-artist" maxlength="80" value="Artist"><label for="record-song">Tên bài</label><input type="text" id="record-song" maxlength="80" value="Song"></div>
             <label class="field-label" for="techno-text">Chữ giữa khung hình</label><input id="techno-text" type="text" value="TECHNO MIX" maxlength="40" autocomplete="off">
             <label class="field-label" for="techno-color">Màu neon</label><label class="color-field"><input id="techno-color" type="color" value="#39ff14" aria-label="Màu neon Techno"><span id="techno-color-value">#39FF14</span></label>
             <label class="field-label range-label" for="techno-bounce">Lực nảy kick <output id="techno-bounce-value">1.00×</output></label><input class="settings-range" id="techno-bounce" type="range" min="0.5" max="2" step="0.05" value="1">
@@ -126,21 +133,23 @@
             <p id="text-size-hint" class="field-hint">100% là cỡ mặc định. Chỉnh cỡ chữ không đổi độ phân giải, FPS hay số khung hình khi xuất.</p>
           </div>
           <div class="palette" aria-label="Bảng màu nhanh"><button class="swatch selected" data-color="#0066FF" aria-label="Xanh &#x111;i&#x1EC7;n" style="--swatch:#0066ff"></button><button class="swatch" data-color="#00FF00" aria-label="Xanh neon" style="--swatch:#00ff00"></button><button class="swatch" data-color="#FF0033" aria-label="Đỏ" style="--swatch:#ff0033"></button><button class="swatch" data-color="#A020F0" aria-label="Tím" style="--swatch:#a020f0"></button><button class="swatch" data-color="#00CCFF" aria-label="Cyan" style="--swatch:#00ccff"></button><span>Chọn một màu, tạo một vibe.</span></div>
+          </div>
+          <div id="wave-strength-controls">
           <label class="field-label range-label" for="wave-strength">Độ nảy sóng theo beat <output id="wave-strength-value">1.25×</output></label><input class="settings-range" id="wave-strength" type="range" min="0.5" max="2.5" step="0.05" value="1.25">
           <p class="field-hint">Bật theo bass và âm lượng, hạ nhanh khi nhạc nhỏ.</p>
           </div>
         </section>
-        <section class="design-section export-settings">
+        <section id="edit-export" class="design-section export-settings">
           <div class="section-heading"><h2><span class="step-number">03</span>Thiết lập video</h2><span class="quality-badge">FULL HD</span></div>
           <label class="field-label" for="video-name">Tên video khi tải về</label><input id="video-name" type="text" value="Aura Mix" maxlength="100" autocomplete="off">
           <div class="format-summary"><span id="format-size">1920 × 1080</span><span id="format-fps">30 FPS</span><span>MP4</span></div>
           <label class="field-label" for="render-preset">Tốc độ xuất video</label>
-          <select id="render-preset"><option value="fast">Tối ưu · Full HD 1080p / 30 fps</option><option value="draft">⚡ Siêu tốc · HD 720p (Nhanh gấp 10x · Giữ 100% nhạc)</option><option value="balanced">Ưu tiên chất lượng cao nhất · 1080p / 30 fps</option></select>
-          <p id="render-preset-hint" class="field-hint">Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ xuất x6 – x8 siêu nhanh. Giữ nguyên 100% âm thanh chuẩn Studio 192k.</p>
+          <select id="render-preset"><option value="fast">Tối ưu · Full HD 1080p / 30 fps</option><option value="draft">⚡ Nhanh nhất · HD 720p / 24 fps</option><option value="balanced">Ưu tiên chất lượng cao nhất · 1080p / 30 fps</option></select>
+          <p id="render-preset-hint" class="field-hint">Full HD 1080p / 30 fps: ưu tiên tốc độ dựng. Âm thanh AAC stereo 192 kbps.</p>
           <label class="field-label" for="encoder">Bộ dựng video</label>
-          <select id="encoder"><option value="auto">Tự động · tối ưu tốc độ cao nhất (x6 – x8)</option><option value="cpu">CPU 12 luồng siêu tốc (Khuyên dùng · x6 – x8)</option><option value="amd">GPU AMD · Radeon RX 580</option><option value="nvidia">GPU NVIDIA · GeForce</option></select>
-          <p id="encoder-hint" class="field-hint">Hệ thống tự động dùng CPU 12 luồng siêu tốc hoặc GPU để đạt tốc độ x6 – x8 mà vẫn giữ nguyên 100% chất lượng Full HD 1080p và Studio 192k.</p>
-          <button id="quick-speed" class="button button-small button-speed" type="button">Tự động tối ưu · xuất nhanh x6 – x8</button>
+          <select id="encoder"><option value="auto">Tự động · chọn bộ dựng tương thích</option><option value="cpu">CPU · ưu tiên tốc độ</option><option value="amd">GPU AMD · Radeon</option><option value="nvidia">GPU NVIDIA · GeForce</option></select>
+          <p id="encoder-hint" class="field-hint">Tốc độ tùy phần cứng, hiệu ứng và chế độ xuất đã chọn.</p>
+          <button id="quick-speed" class="button button-small button-speed" type="button">Tự động tối ưu · xuất nhanh Full HD</button>
           <details class="advanced timeline-settings" open><summary>Chỉnh thanh thời gian<span>+</span></summary>
             <label class="field-label range-label" for="timeline-width">Độ dài thanh <output id="timeline-width-value">100%</output></label>
             <input class="settings-range" id="timeline-width" type="range" min="40" max="100" step="1" value="100">
@@ -157,8 +166,8 @@
 
       <div class="main-column">
         <section class="preview-panel panel" aria-labelledby="preview-heading">
-          <div class="preview-heading"><h2 id="preview-heading">Khung hình của bạn</h2><span id="preview-state" class="preview-state"><span class="status-dot"></span>XEM TRƯỚC</span></div>
-          <div class="preview-stage"><canvas id="preview-canvas" width="1920" height="1080" aria-label="Xem trước bố cục video"></canvas><div id="preview-placeholder" class="preview-placeholder"><span class="placeholder-icon"><svg><use href="#i-image"/></svg></span><h3>Âm nhạc có hình dáng của bạn.</h3><p>Thêm một ảnh thumbnail để bắt đầu.</p><span class="placeholder-tag">AURA VISUALIZER · 16:9</span></div><div id="preview-loading" class="preview-loading" hidden><span class="spinner"></span><span>Đang cập nhật bố cục…</span></div></div>
+          <div class="preview-heading"><h2 id="preview-heading">Xem trước video</h2><span id="preview-state" class="preview-state"><span class="status-dot"></span>XEM TRƯỚC</span></div>
+          <div class="preview-stage"><canvas id="preview-canvas" width="1920" height="1080" aria-label="Xem trước bố cục video"></canvas><div id="preview-placeholder" class="preview-placeholder"><span class="placeholder-icon"><svg><use href="#i-image"/></svg></span><h3>Chưa có ảnh xem trước</h3><p>Thêm một ảnh thumbnail để bắt đầu.</p></div><div id="preview-loading" class="preview-loading" hidden><span class="spinner"></span><span>Đang cập nhật bố cục…</span></div></div>
           <div class="preview-controls"><button id="play-button" class="play-button" disabled aria-label="Phát nhạc xem sóng"><svg><use href="#i-play"/></svg></button><span id="play-time" class="time-display">00:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Tua nhạc" disabled><span id="total-time" class="time-display muted">00:00</span><span class="sound-label"><svg><use href="#i-headphones"/></svg>Sóng theo nhạc thật</span></div>
           <div class="preview-caption"><span class="status-dot"></span><span id="preview-caption">Chọn ảnh và nhạc để xem trước. Nhấn phát để kiểm tra sóng.</span></div>
         </section>
@@ -172,10 +181,10 @@
         </section>
 
         <section class="render-panel panel" aria-label="Dựng và tải video">
-          <div id="render-idle" class="render-idle"><div class="render-message"><span class="render-icon"><svg><use href="#i-spark"/></svg></span><div><h2>Sẵn sàng tạo bản mix?</h2><p id="export-summary">Thêm thumbnail và ít nhất một tệp nhạc.</p></div></div><div class="render-actions"><button id="preview-render" class="button button-ghost" disabled><svg><use href="#i-play"/></svg>Thử 15 giây</button><button id="full-render" class="button button-primary" disabled>Tạo video<svg><use href="#i-arrow"/></svg></button></div></div>
+          <div id="render-idle" class="render-idle"><div class="render-message"><span class="render-icon"><svg><use href="#i-spark"/></svg></span><div><h2>Xuất video</h2><p id="export-summary">Thêm thumbnail và ít nhất một tệp nhạc.</p></div></div><div class="render-actions"><button id="preview-render" class="button button-ghost" disabled><svg><use href="#i-play"/></svg>Thử 15 giây</button><button id="full-render" class="button button-primary" disabled>Tạo video<svg><use href="#i-arrow"/></svg></button></div></div>
           <div id="job-status" hidden aria-live="polite"><div class="job-status-top"><div><div id="job-kicker" class="eyebrow">ĐANG DỰNG VIDEO</div><h2 id="job-message">Đang chuẩn bị…</h2><p id="job-detail"></p></div><button id="cancel-render" class="button button-small button-ghost">Hủy dựng</button></div><div class="render-progress"><span id="render-progress-fill"></span></div><div class="job-progress-labels"><span id="job-phase">Chuẩn bị</span><span id="job-percent">0%</span></div><details id="job-error" class="job-error" hidden><summary>Chi tiết lỗi</summary><pre id="job-error-text"></pre></details><div id="job-result" class="job-result" hidden><button id="watch-result" class="button button-ghost"><svg><use href="#i-play"/></svg>Xem video</button><a id="download-video" class="button button-primary" download><svg><use href="#i-download"/></svg>Tải MP4</a><a id="download-tracklist" class="text-link" download>Tải tracklist</a></div><button id="back-to-edit" class="text-link" hidden>Tiếp tục chỉnh sửa / tạo video mới<svg><use href="#i-arrow"/></svg></button></div>
         </section>
-        <footer class="workspace-foot"><span>AURA STUDIO</span><span>Ảnh của bạn. Nhạc của bạn. Một video hoàn chỉnh.</span></footer>
+
       </div>
     </div>
   </main>

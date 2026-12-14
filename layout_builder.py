@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 from config import customize_timeline, get_layout
 
@@ -11,6 +11,105 @@ from config import customize_timeline, get_layout
 def load_source(path: Path) -> Image.Image:
     with Image.open(path) as opened:
         return ImageOps.exif_transpose(opened).convert("RGBA")
+
+
+def record_label_art(source, work, font, artist, song, preset="record_label"):
+    if preset != "record_label":
+        path = work / "temp_base_layout.png"
+        vizzy_cover(source, font, artist, song, preset, work).save(path)
+        return path
+    image = load_source(source).convert("RGB")
+    canvas = ImageEnhance.Brightness(fit(image,(1920,1080)).filter(ImageFilter.GaussianBlur(50))).enhance(.63)
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle((201,210,1722,869), radius=48, outline="white", width=7)
+    cover = fit(image,(598,598))
+    mask = Image.new("L",cover.size)
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,597,597), radius=42, fill=255)
+    canvas.paste(cover,(233,242),mask)
+    for text,y,size in ((artist,360,80),(song,462,68)):
+        face = ImageFont.truetype(str(font),size)
+        while size>12 and face.getlength(text)>780:
+            size-=1
+            face=ImageFont.truetype(str(font),size)
+        draw.text((884,y),text,font=face,fill="white",anchor="lm")
+    path = work / "temp_base_layout.png"
+    canvas.save(path)
+    return path
+
+
+def vizzy_cover(source, font, artist, song, preset, work):
+    import json
+    root = Path(__file__).parent / "assets" / "vizzy"
+    art = load_source(source)
+    size = (1920,1080)
+    motion_backgrounds = {"white_visualizer":"white_bg.jpg", "aria_edge":"aria_bg.jpg",
+                          "anime_dubstep":"anime_bg.jpg"}
+    motion = preset in motion_backgrounds and (root / (preset + ".mp4")).is_file()
+    canvas = fit(art,size)
+    if motion:
+        background = fit(load_source(root / motion_backgrounds[preset]),size)
+        if preset == "white_visualizer":
+            canvas = Image.new("RGBA",size)
+        elif preset == "anime_dubstep":
+            canvas.putalpha(225)
+    def paste(image, box):
+        layer = fit(image, (box[2]-box[0], box[3]-box[1]))
+        canvas.alpha_composite(layer, box[:2])
+    def label(value, xy, size, anchor, color="white"):
+        face = ImageFont.truetype(str(font),size)
+        while size > 12 and face.getlength(value) > 1800:
+            size -= 2
+            face = ImageFont.truetype(str(font),size)
+        ImageDraw.Draw(canvas).text(xy,value,font=face,anchor=anchor,fill=color)
+    if preset == "phonk-aura":
+        canvas = ImageEnhance.Brightness(ImageOps.grayscale(canvas).convert("RGBA")).enhance(.2)
+        paste(ImageOps.grayscale(art).convert("RGBA"),(633,213,1287,867))
+    elif preset == "white_visualizer":
+        cover = art
+        if not motion:
+            canvas = canvas.filter(ImageFilter.GaussianBlur(18))
+        for box in [(499,160,654,428),(1270,527,1427,796),(672,156,1247,797)]:
+            paste(cover,box)
+            ImageDraw.Draw(canvas).rectangle(box,outline="white",width=7)
+        icons = json.loads((root/"layers.json").read_text("utf8"))[preset]
+        for icon in icons:
+            side = round(1920*icon["sx"])
+            layer = ImageOps.contain(load_source(root/icon["file"]),(side,side))
+            canvas.alpha_composite(layer,(round(960+icon["x"]-layer.width/2),round(540-icon["y"]-layer.height/2)))
+        label(artist,(119,1007),24,"lm")
+        label(song,(119,1041),21,"lm")
+    elif preset == "neon_drink":
+        canvas = canvas.filter(ImageFilter.GaussianBlur(9))
+        glow = Image.new("RGBA",canvas.size)
+        glow.paste(fit(art,(824,824)),(548,128))
+        canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(20)))
+        paste(art,(548,128,1372,952))
+    elif preset == "syrex":
+        draw = ImageDraw.Draw(canvas)
+        draw.line((0,131,1920,131),fill="#e688db",width=6)
+        draw.rectangle((0,926,1920,1080),fill="#21032e")
+        label(artist,(960,963),27,"mm")
+        label(song,(960,1021),53,"mm")
+    elif preset == "aria_edge":
+        gray = ImageOps.grayscale(canvas)
+        edges = gray.filter(ImageFilter.FIND_EDGES)
+        edges = ImageEnhance.Contrast(edges).enhance(3)
+        canvas = Image.blend(gray, ImageChops.lighter(gray, edges), .8).convert("RGBA")
+        if motion:
+            canvas.putalpha(210)
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle((0,0,1920,92),fill="black")
+        draw.rectangle((0,991,1920,1080),fill="black")
+        label(artist+" - "+song,(960,1032),48,"mm")
+    else:
+        paste(load_source(root/"c24eb92f7f11.png"),(0,790,296,1080))
+        ImageDraw.Draw(canvas).rectangle((296,1038,1920,1080),fill="black")
+        label(artist+" - "+song,(1108,1058),31,"mm","#68d9df")
+    if motion:
+        canvas.save(work / "vizzy-foreground.png")
+        background.alpha_composite(canvas)
+        canvas = background
+    return canvas.convert("RGB")
 
 
 def fit(image: Image.Image, size: tuple[int, int]) -> Image.Image:

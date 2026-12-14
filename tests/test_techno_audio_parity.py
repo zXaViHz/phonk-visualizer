@@ -89,7 +89,7 @@ console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(p=>{
         core_script = """
 const Core = require('./web/veed_styles_core.js');
 const colors = ['#39FF14', '#FF0040', '#000000', '#FFFFFF', '#808080', '#123456'];
-const styles = ['classic', 'bars', 'veed_formation', 'veed_formation_circle', 'veed_ripple_wave'];
+const styles = ['classic', 'bars', 'veed_formation', 'veed_formation_circle', 'veed_ripple_wave', 'veed_formation_thin_aligned', 'veed_formation_aligned'];
 const dims = [[1920, 1080], [1280, 720]];
 const palettes = Object.fromEntries(colors.map(c => [c, Core.deriveVeedPalette(c)]));
 const geometries = {};
@@ -117,7 +117,8 @@ console.log(JSON.stringify({palettes, geometries, math}));
                 self.assertEqual(list(py_pal[stop]), js_pal['rgb'][stop], (hex_c, stop))
                 self.assertEqual(py_pal['hex'][stop], js_pal[stop], (hex_c, stop))
 
-        for s in ('classic', 'bars', 'veed_formation', 'veed_formation_circle', 'veed_ripple_wave'):
+        for s in ('classic', 'bars', 'veed_formation', 'veed_formation_circle', 'veed_ripple_wave',
+                  'veed_formation_thin_aligned', 'veed_formation_aligned'):
             for w, h in ((1920, 1080), (1280, 720)):
                 py_g = overlay_geometry_for_style(s, w, h)
                 js_g = js_out['geometries'][f'{s}:{w}x{h}']

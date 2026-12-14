@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Cinzel:wght@700;800&family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/thumbnail.css?v=5">
+  <link rel="stylesheet" href="/static/thumbnail.css?v=6">
   <script src="/static/thumbnail.js?v=6" defer></script>
 </head>
 <body>
@@ -19,10 +19,11 @@
   </header>
 
   <main class="thumb-shell">
-    <div class="thumb-heading"><div><p class="kicker">MAJELPI-STYLE AURA THUMBNAIL STUDIO</p><h1>Thiết kế thumbnail của bạn</h1><p class="subheading">Tải một ảnh nền, chỉnh chữ và hiệu ứng. Xuất PNG 1920 × 1080 hoặc chuyển thẳng sang Video Studio.</p></div><span class="resolution-badge">1920 × 1080 <i>·</i> 16:9</span></div>
+    <div class="thumb-heading"><div><h1>Studio thiết kế thumbnail</h1><p class="subheading">Tải một ảnh nền, chỉnh chữ và hiệu ứng. Xuất PNG 1920 × 1080 hoặc chuyển thẳng sang Video Studio.</p></div><span class="resolution-badge">1920 × 1080 <i>·</i> 16:9</span></div>
     <div class="thumb-workspace">
       <aside class="thumb-controls" aria-label="Điều khiển thumbnail">
-        <section class="control-section">
+        <nav class="thumb-jumps" aria-label="Đi tới nhóm chỉnh thumbnail"><a href="#thumb-image">Ảnh</a><a href="#thumb-color">Màu</a><a href="#thumb-type">Chữ</a><a href="#thumb-hud">HUD</a><a href="#thumb-light">Ánh sáng</a><a class="thumb-preview-jump" href="#thumb-preview">Xem thử ↗</a></nav>
+        <section id="thumb-image" class="control-section">
           <div class="section-title"><span>01</span><h2>Ảnh nền</h2></div>
           <input id="background-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
           <button id="background-drop" class="background-drop" type="button"><b>Thả ảnh vào đây</b><span>hoặc chọn ảnh JPG, PNG, WebP</span><small>Khuyến nghị ảnh ngang · tối đa 30 MB</small></button>
@@ -34,7 +35,7 @@
 
         </section>
 
-        <section class="control-section">
+        <section id="thumb-color" class="control-section">
           <div class="section-title"><span>02</span><h2>Màu chủ đề</h2></div>
           <div class="preset-colors" role="group" aria-label="Màu chủ đề nhanh">
             <button type="button" data-color="#FF0022" class="color-pill active"><i style="--pill:#ff0022"></i>Crimson</button>
@@ -47,7 +48,7 @@
           <label class="color-picker-row" for="theme-color"><span>Màu tùy chỉnh</span><input id="theme-color" type="color" value="#ff0022"><output id="theme-color-value">#FF0022</output></label>
         </section>
 
-        <section class="control-section">
+        <section id="thumb-type" class="control-section">
           <div class="section-title"><span>03</span><h2>Nội dung chữ</h2></div>
           <label class="text-label" for="main-title">Tiêu đề chính</label><input id="main-title" class="text-input" type="text" maxlength="32" value="AURA" autocomplete="off">
           <label class="text-label" for="upper-title">Tiêu đề nhỏ phía trên <em>tùy chọn</em></label><input id="upper-title" class="text-input" type="text" maxlength="32" placeholder="Ví dụ: DARK PSYCHO" autocomplete="off">
@@ -83,7 +84,7 @@
           </details>
         </section>
 
-        <section class="control-section">
+        <section id="thumb-hud" class="control-section">
           <div class="section-title"><span>04</span><h2>HUD hai bên</h2></div>
           <div class="inline-fields"><div><label class="text-label" for="duration-badge">Thời lượng</label><input id="duration-badge" class="text-input" type="text" maxlength="8" value="60:00"></div><div><label class="text-label" for="year-label">Năm</label><input id="year-label" class="text-input" type="text" maxlength="8" value="2026"></div></div>
           <label class="text-label" for="hud-left-1">Dòng bên trái 1</label><input id="hud-left-1" class="text-input" type="text" maxlength="24" value="1 HOUR OF">
@@ -94,7 +95,7 @@
           <label class="text-label" for="hud-vertical">Chữ dọc bên trái</label><input id="hud-vertical" class="text-input" type="text" maxlength="48" value="AURA • PHONK • 2026 • PLAYLIST">
         </section>
 
-        <section class="control-section">
+        <section id="thumb-light" class="control-section">
           <div class="section-title"><span>05</span><h2>Ánh sáng &amp; texture</h2></div>
           <div class="range-row"><label for="glow-intensity">Cường độ glow</label><output id="glow-intensity-value">72%</output></div><input id="glow-intensity" class="range" type="range" min="0" max="100" step="1" value="72">
           <div class="range-row"><label for="grunge-intensity">Viền grunge</label><output id="grunge-intensity-value">62%</output></div><input id="grunge-intensity" class="range" type="range" min="0" max="100" step="1" value="62">
@@ -106,7 +107,7 @@
         <div class="control-actions"><button id="download-png" type="button" class="action-button action-secondary" disabled>Tải thumbnail PNG</button><button id="send-to-video" type="button" class="action-button action-primary" disabled>Dùng trong Video Studio <span>→</span></button><p id="action-status" role="status" aria-live="polite">Chọn ảnh nền để bắt đầu.</p></div>
       </aside>
 
-      <section class="thumb-preview-panel" aria-label="Xem trước thumbnail">
+      <section id="thumb-preview" class="thumb-preview-panel" aria-label="Xem trước thumbnail">
         <div class="preview-toolbar"><div><span class="live-dot"></span><strong>XEM TRƯỚC TRỰC TIẾP</strong></div><span id="font-status">Đang tải font chữ…</span></div>
         <div class="canvas-frame"><canvas id="thumbnail-canvas" width="1920" height="1080" aria-label="Thumbnail 1920 nhân 1080"></canvas><div id="canvas-empty" class="canvas-empty"><span>∞</span><b>THUMBNAIL STUDIO</b><small>Tải ảnh để xem bố cục trực tiếp</small></div></div>
         <div class="preview-footer"><span><i></i>Canvas xuất thực tế · 1920 × 1080</span><span>Ảnh được xử lý ngay trên máy</span></div>

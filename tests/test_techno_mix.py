@@ -102,6 +102,88 @@ class TechnoMixTests(unittest.TestCase):
                 self.assertLess(len(indexed.getvalue()), len(compact.getvalue()) * .3)
             self.assertEqual(len(set(outputs)), 4)
 
+    def test_compact_hd_transport_preserves_every_pixel_at_maximum_controls(self):
+        # Exercise real output geometry, not just the small 120px fixture.
+        # Loud broadband transients drive the soft knee and highest bars.
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "max-controls.wav"
+            rng = np.random.default_rng(97)
+            t = np.arange(44100 // 2) / 44100
+            samples = np.clip((.9 * np.sin(2 * np.pi * 90 * t)
+                               + .6 * rng.standard_normal(t.size))
+                              * np.exp(-(t % .15) / .08), -1, 1)
+            with wave.open(str(audio), "wb") as out:
+                out.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+                out.writeframes((samples * 32767).astype("<i2").tobytes())
+            for canvas_width, canvas_height, fps in ((1280, 720, 24), (1920, 1080, 30)):
+                for style in ("bars", "blocks", "wave", "mirror"):
+                    with self.subTest(resolution=canvas_height, style=style):
+                        geom = overlay_geometry_for_style(style, canvas_width, canvas_height, "mix")
+                        frames = []
+                        for compact in (False, True):
+                            pipe = BytesIO()
+                            stream_techno_overlay(
+                                pipe, audio, os.environ["FFMPEG_BINARY"], .5,
+                                geom.hud_w, geom.hud_h, canvas_width, find_font(),
+                                fps=fps, effect="mix", beat_style=style,
+                                bounce=2, sensitivity=2, shake=1.5,
+                                compact_bottom=compact, canvas_height=canvas_height)
+                            frame_h = geom.pipe_h if compact else geom.hud_h
+                            frames.append(np.frombuffer(pipe.getvalue(), np.uint8).reshape(
+                                fps // 2, frame_h, geom.hud_w, 4))
+                        full, compact = frames
+                        restored = np.zeros_like(full)
+                        restored[:, -geom.pipe_h:] = compact
+                        restored[:, 0, 0] = compact[:, 0, 0]
+                        restored[:, -geom.pipe_h, 0] = 0
+                        np.testing.assert_array_equal(restored, full)
+                        self.assertLess(geom.pipe_h, geom.hud_h * .35)
+                        self.assertGreater(int(full[:, 0, 0, 1].max()), 150)
+
+    def test_aligned_veed_palette_transport_is_lossless_including_cyber(self):
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "aligned.wav"
+            t = np.arange(44100 // 2) / 44100
+            samples = .85 * np.sin(2 * np.pi * 90 * t) * np.exp(-(t % .15) / .07)
+            with wave.open(str(audio), "wb") as out:
+                out.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+                out.writeframes((samples * 32767).astype("<i2").tobytes())
+            for width, height in ((1280, 720), (1920, 1080)):
+                for style in ("veed_formation_thin_aligned", "veed_formation_aligned"):
+                    for effect in ("mix", "cyber"):
+                        for accent in ((255, 255, 255), (255, 51, 102)):
+                            with self.subTest(size=height, style=style, effect=effect, accent=accent):
+                                geom = overlay_geometry_for_style(style, width, height, effect)
+                                outputs = []
+                                for indexed in (False, True):
+                                    pipe = BytesIO()
+                                    stream_techno_overlay(
+                                        pipe, audio, os.environ["FFMPEG_BINARY"], .2,
+                                        geom.hud_w, geom.hud_h, width, find_font(),
+                                        fps=30, effect=effect, beat_style=style, accent=accent,
+                                        bounce=2, sensitivity=2, shake=1.5, canvas_height=height,
+                                        palette_bottom=indexed,
+                                        transport_height=geom.pipe_h if indexed else None)
+                                    outputs.append(pipe.getvalue())
+                                full = np.frombuffer(outputs[0], np.uint8).reshape(6, geom.hud_h, width, 4)
+                                decoded = subprocess.run([
+                                    os.environ["FFMPEG_BINARY"], "-v", "error", "-f", "rawvideo",
+                                    "-pixel_format", "pal8", "-video_size", f"{width}x{geom.pipe_h}",
+                                    "-framerate", "30", "-i", "pipe:0", "-frames:v", "6",
+                                    "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
+                                    input=outputs[1], capture_output=True, check=True)
+                                packed = np.frombuffer(decoded.stdout, np.uint8).reshape(6, geom.pipe_h, width, 4)
+                                restored = np.zeros_like(full)
+                                restored[:, -geom.pipe_h:] = packed
+                                restored[:, 0, 0] = packed[:, 0, 0]
+                                if effect == "mix":
+                                    restored[:, -geom.pipe_h, 0] = 0
+                                else:
+                                    self.assertTrue(full[:, :height//3, 1:, 3].any())
+                                np.testing.assert_array_equal(restored, full)
+                                self.assertEqual(len(outputs[1]), 6 * (width * geom.pipe_h + 1024))
+                                self.assertLess(len(outputs[1]), len(outputs[0]) * (.251 if effect == "cyber" else .13))
+
     def test_mirror_preset_strict_symmetry_and_bounce_dynamics(self):
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / "kick_decay.wav"

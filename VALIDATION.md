@@ -139,3 +139,63 @@ $env:PYTHONUTF8 = '1'
 ```
 
 Without those two environment variables, the logic/store tests run and the real FFmpeg integration tests are skipped. Install `requirements-dev.txt` for the web API tests.
+# Techno CPU export speed — 2026-11-26
+
+## Actual Cyber / aligned VEED job follow-up
+
+Read-only inspection of the active user job found `techno_mix`, effect `cyber`, style `veed_formation_thin_aligned`, white accent, bounce 1.2, sensitivity 1.35, shake 0.2, CPU fast, 1080p30, no timeline. Its FFmpeg log reported about 5.34x with zero dropped/duplicated frames. It used a full-frame 1920x1080 RGBA pipe, unlike the earlier 7.50x Mirror fixture. The Mirror result is not an equivalent benchmark of this user's configuration.
+
+Added exact indexed transport for the two aligned VEED bar styles. The original drawing canvas and all beat/math/encoder settings remain intact. Those styles draw primary@242 alpha only; index 1 represents that exact RGBA value and index 3 carries the invisible green beat marker. Crop above 0.52 of original HUD height (even boundary) stays outside bars whose maximum extent starts at 0.53. Cyber 1080p transport drops from 8,294,400 bytes/frame to 999,424 bytes/frame including the palette (88% less); the full-frame background shake still runs. Python and browser geometry metadata agree. Other styles retain their paths.
+
+Same real artwork, audio and settings, alternating 30-second runs while the user's original render continued: old 10.129/10.417 s, new 6.834/6.921 s; mean 10.273 → 6.878 s, **33% less wall time**. Absolute rates (about 2.92 → 4.36x) are affected by concurrent rendering and are not a solo-speed promise. No user job was cancelled, restarted, or edited. Evidence: `.validation/actual-cyber-transport/results.json`.
+
+A separate lossless-encoding A/B on the same real artwork/audio/settings compared all 90 decoded 1080p YUV420 frames: **279,936,000 components, zero differences**. Evidence: `.validation/actual-cyber-fidelity/pixel-comparison.json`. The new regression covers both aligned styles, mix/cyber, 720p/1080p, white/pink, maximum bounce/sensitivity/shake: decoded palette transport reconstructs the full RGBA HUD exactly, including beat markers. All 12 Techno Mix tests passed in 19.4 s while the original render was active.
+
+All seven additional affected checks passed in 155.627 s: FFT/PCM and pulse parity, expanded browser/Python geometry parity, all 15 VEED colors, draft/fast presets, clipped-bass containment, and the pairwise style/color/mode/effect/preset browser-to-MP4 matrix. These ran at below-normal process priority while the user render continued. Log: `.validation/veed-affected.log`. JavaScript syntax and diff whitespace checks passed. The full 79-test run below predates this aligned-VEED-specific change; it was not repeated wholesale.
+
+## Follow-up: transport crop and 6–9x target
+
+Legacy bottom-style transport now uses 0.32 of HUD height plus four guard pixels at all resolutions, rather than 0.68 at HD sizes. At 1080p the transported strip falls from 298 to 144 rows (51.7% fewer pixel bytes); 720p falls from 200 to 98 rows. Geometry stays even for YUV420 chroma. Removed the duplicate Python crop helper and synchronized the JavaScript geometry contract. No change to the FFT, kick envelope, bounce, sensitivity, shake trajectory, video dimensions, FPS, or encoder parameters in this follow-up. VEED/cyber styles keep their existing bounds.
+
+`test_compact_hd_transport_preserves_every_pixel_at_maximum_controls` verifies all four legacy styles at 720p/24fps and 1080p/30fps, bounce 2, sensitivity 2, shake 1.5: reconstructing the compact RGBA transport matches every pixel and beat marker in the full HUD. Real lossless-compositor A/B runs cover bars/blocks/wave/mirror, both resolutions and shake 0/1.5 with timeline enabled: all 16 cases passed; 14 were pixel-identical, two 720p cases differed in just one chroma component by one 8-bit level. Evidence: `.validation/fidelity-round2/results.json`.
+
+Two 120-second renderer runs per version with timeline enabled, mirror, shake 0.8, bounce 1.7 and sensitivity 1.6: old strip 15.278/15.617 s, compact strip 15.337/14.336 s. Means 15.447 → 14.837 s (about 4% improvement, within a small local sample), giving 7.82–8.37x for the new runs. Output size stayed approximately 124.46 MB. Evidence: `.validation/long-round2/results.json`. Thread count, larger pipe, zerolatency and AMD experiments did not reliably beat CPU defaults and were not adopted.
+
+An isolated web API full job (120-second synthetic audio and fixture artwork) completed in **15.996 seconds, 7.50x**, measured from POST /api/jobs until completed, including preparation but excluding uploads. Settings used `techno_mix`, mirror, accent #FF3366, bounce 1.7, sensitivity 1.6, shake 0.8, fast, auto → libx264, timeline width 82 and offset -15 with bar/timers shown. The completed job retained every supplied setting. FFprobe confirmed H.264 1920x1080/30fps, 3,600 frames, duration 120s, AAC stereo. Download byte ranges returned HTTP 206 and the requested 128 bytes. Evidence: `.validation/api-long-round2/results.json`. This establishes the 6–9x target for that local fixture, not all artwork, effects, audio or hour-long mixes.
+
+Final complete discovery with real FFmpeg, Playwright and headless Chrome: **79 tests in 264.168 seconds, OK (78 passed, one skipped for Windows symlink privileges)**. This includes the full browser style/color/effect/preset matrix, clipped bass, silence, browser-to-MP4 parity and reference rubric, plus the new maximum-control crop regression. `node tests/test_techno_preview.cjs` and JavaScript syntax checks passed. Log: `.validation/round2-tests.log`.
+
+Fast Techno exports now use x264 `ultrafast` instead of `superfast`, retaining CRF 21, VBV maxrate 8M/bufsize 16M, 1080p30 and AAC stereo 192k. Balanced, draft and GPU encoder settings are unchanged. The browser copy describes speed and quality tradeoffs without fixed hardware-specific speed promises.
+
+Sequential A/B benchmark, same 24-second synthetic kick audio and artwork, mirror style, shake 0.8, timeline disabled: superfast 7.688/7.664 s; ultrafast 4.404/4.583 s. Mean wall time fell 41.5%; mean output size rose 1.8% (25.580 to 26.042 MB). FFprobe confirmed H.264, 1920x1080, 30/1 fps and 720 frames. This short local CPU benchmark does not establish long-video performance or identical compression quality. Evidence: `.validation/encode-20261126/`.
+
+Initial run before configuring Playwright: 78 tests, 63 passed, one skipped (Windows symlink privilege), 14 browser tests failed because Playwright was not on the module path. All non-browser checks passed. Supplying the existing Playwright installation and Chrome through `NODE_PATH` and `E2E_CHROMIUM_PATH` fixed the environment. The follow-up above records the final complete suite, including the full browser matrix.
+
+
+## Hard Techno Cyber · 2026-12-14
+
+- Tested on i5-12400F, Radeon RX 580 2048SP, Python 3.11, PyAV 18.1.1, FFmpeg 9.1, CPU x264. The optimized path keeps 1920×1080, 30 fps, H.264 yuv420p, AAC 44.1 kHz stereo at 192 kbps. It applies to Cyber Dual Wave and both aligned VEED styles without a timeline. The existing FFmpeg graph handles other settings.
+- Source change inventory: `cyber_mix.c`, `cyber_mix.py`, `video_renderer.py`, `techno_visualizer.py`, `veed_bars_styles.py`, `veed_styles_core.py`, `web_server.py`, `web/app.js`, `web/index.html`, `web/techno_preset.js`, `web/veed_bars_styles.js`, `web/veed_styles_core.js`, `build_portable.py`, `zip_portable.py`, `tests/test_cyber_parity.py`, `tests/e2e_browser_verify.cjs`, `tests/test_techno_mix.py`, `tests/test_web.py`, `README.md`, `VALIDATION.md`. Runtime additions are PyAV under `.runtime/python/Lib/site-packages` and `.runtime/cyber_mix_v3.dll`.
+- Corrected the missing Cyber HUD on VEED, aligned lightning seeds, crop, wave phase, 192 control points and gradients. The browser now fetches 30 Hz analysis, with a five-second warm-up on seeks. On a 120 s WAV, 1,200 rows from seconds 0–10, 10–20, 60–70 and 110–120 matched continuous Thin Aligned analysis exactly. Compressed duration metadata, compressed seeking and Web Audio fallback can still differ. Canvas antialiasing, YUV chroma subsampling and lossy compression preclude pixel equality.
+- Same 12 s local artwork/audio renderer benchmark, 1080p30 fast, bounce .75, sensitivity .95, shake .25. Dual Wave 2.96× → 7.24×, Thin Aligned 4.67× → 7.57×. These are video seconds per wall second, single runs, and include the change in bitrate. The new CPU path retains CRF 21 but raises VBV 8→32 Mbps. On detailed artwork at frame 300 the mean absolute RGB difference vs Chrome fell from 19.28 to 6.75/255. The 12.173 s download grew from 14.2 MB to 41.4 MB. The quality preset uses CRF 18 and a 48 Mbps ceiling for CPU Cyber.
+- Isolated full job after upload, real artwork and 120 s audio excerpt with original Thin Aligned settings: 17.846 s (6.72×), 3,600 frames, both streams 120 s, download 488,165,822 bytes in 0.616 s over loopback. 15–20× was not reached. Re-encoding 720 in-memory frames without effects, audio or muxing measured 9.75–11.17× across 6/10/12/16 x264 threads. This is a comparison, not a universal hardware ceiling.
+- 78-test run including 15-style web/export parity: 77 passed, one Windows symlink privilege skip. The expanded two-test Cyber module also passed, including a seek across 10 s, 21 Canvas vs downloaded MP4 frame comparisons, HTTP 206, 48 frames per clip and native-path checks. Six additional exports with native acceleration disabled covered 720p24 and both 1080p30 presets. Chrome static smoke and Node preview checks passed.
+- Local evidence: `.validation/cyber-final-tests.log`, `.validation/cyber-dec/actual.json`, `.validation/cyber-dec/actual-ffmpeg.log`, `.validation/cyber-dec/actual.mp4`. The 60:33 job started before final tuning and is excluded from speed comparisons. It completed with 109,004 frames, no dropped/duplicated frames and 10 ms stream duration difference. Start, middle and end decoded correctly.
+
+### Follow-up on M4A and MP4 finalization
+
+The complete 120 s AAC-LC 48 kHz stereo excerpt rendered in 17.920 s (6.70×), 3,600 frames, 491,293,308 bytes, loopback download in 0.575 s. Encoded source/output AAC packet SHA-256 matched. The maximum signal difference across four 10-second windows compared with continuous analysis was 0.000454 on compressed input. MP4 index space is reserved before encoding for direct exports up to four hours, eliminating the second file relocation pass. The six targeted Cyber, encoder and web tests passed after this change. Evidence is in `.validation/cyber-m4a/actual.json`, `.validation/cyber-m4a/actual-ffmpeg.log` and `.validation/cyber-m4a/actual.mp4`.
+
+On 240 in-memory frames the local AMD AMF encoder reached 4.21×, x264 9.40×. Decoded PSNR relative to those input frames was 32.13 vs 36.03 dB respectively. Removing the VBV limit at CRF 19 increased file size and reduced end-to-end performance on the 12 s clip, so the 32 Mbps limit was kept.
+
+### Playlist seeks and transitions
+
+The Cyber preview now uses the ordered playlist clock and preserves FFT and envelope history across tracks. The regression test joins 9.95 s and 1.25 s of PCM, so the transition occurs halfway through frame 298. All 336 Thin Aligned analysis rows agreed with the export FLAC concat timeline within 1e-5. For compressed tracks, upload duration and decoded sample count can differ.
+
+A separate Chrome run uploaded two tracks split at 9.95 s, sought both ways, exported a full MP4 and checked a byte range (HTTP 206). H.264 had 366 frames at 30 fps, audio was 12.173 s. Canvas vs decoded MP4 mean absolute RGB errors at frames 7, 125, 299, 300, 301, 348 and 32 were 2.198, 1.917, 6.648, 6.746, 6.710, 8.313 and 1.906 out of 255. Local evidence is in `.validation/cyber-dec/playlist.mp4` and `.validation/cyber-dec/playlist*.png`.
+
+Final regression run after playlist changes took 160.632 s. Of 81 tests, 80 passed and one was skipped for missing Windows symlink privileges. The separate Chrome static page and Node preview checks passed. FFprobe 9.1 read the playlist MP4 duration successfully.
+
+### Portable v11
+
+The Thin Aligned path caches the geometry of all 96 bars. The v3 compositor uses AVX2 pairwise multiply-adds for this style. The exhaustive blend check matched the previous integer formula for all 16,777,216 pairs of byte values and blend weights. The earlier direct MP4 mux experiment did not show a consistent benefit and is excluded from this release.

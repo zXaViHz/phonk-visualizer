@@ -24,13 +24,13 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=True)
     stage = output / (args.name + "-build-" + str(time.time_ns())) / "AuraStudio"
     stage.mkdir(parents=True)
-    for name in ("config.py", "audio_processor.py", "layout_builder.py", "intro_animator.py", "video_renderer.py",
+    for name in ("phonk_aura.py", "phonk_aura_settings.py", "phonk-aura.defaults.json", "config.py", "audio_processor.py", "layout_builder.py", "intro_animator.py", "video_renderer.py",
                  "reactive_spectrum.py", "veed_styles_core.py", "techno_visualizer.py", "main.py", "web_server.py", "web_store.py", "web_resources.py", "web_worker.py",
                  "START.cmd", "start-web.cmd", "run.cmd", "ZIP_LAI.cmd", "zip_portable.py",
                  "CACH_ZIP_LAI.txt", "README.md", "VALIDATION.md",
                  "requirements.txt", "requirements-dev.txt", "requirements-lock-win-py311.txt"):
         shutil.copy2(ROOT / name, stage / name)
-    for optional_name in ("veed_bars_styles.py", "veed_wave_styles.py"):
+    for optional_name in ("cyber_mix.py", "cyber_mix.c", "veed_bars_styles.py", "veed_wave_styles.py"):
         if (ROOT / optional_name).is_file():
             shutil.copy2(ROOT / optional_name, stage / optional_name)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*.part", "*.tmp")
@@ -39,6 +39,8 @@ def main() -> None:
     # Only the Python distribution and model cache, never .env / output / uploads.
     for name in ("python", "models"):
         shutil.copytree(ROOT / ".runtime" / name, stage / ".runtime" / name, ignore=ignore)
+    if (ROOT / ".runtime/cyber_mix_v3.dll").is_file():
+        shutil.copy2(ROOT / ".runtime/cyber_mix_v3.dll", stage / ".runtime/cyber_mix_v3.dll")
     # Embedded Python searches only package-relative directories.
     (stage / ".runtime/python/python311._pth").write_text(
         "python311.zip\n.\nLib\\site-packages\n..\\..\nimport site\n", encoding="ascii")
@@ -101,7 +103,7 @@ Muốn chuyển máy: đóng app rồi chép nguyên thư mục AuraStudio.
     imports = preflight(stage)
     print(json.dumps({"preflight": imports}), flush=True)
     files = sorted(path for path in stage.rglob("*") if path.is_file())
-    manifest = {"product": "Aura Studio Portable", "platform": "Windows x64", "release": "aura-speed-v10",
+    manifest = {"product": "Aura Studio Portable", "platform": "Windows x64", "release": "aura-cyber-v11",
                 "entry_point": "START.cmd", "user_data_included": False,
                 "files": {path.relative_to(stage).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                           for path in files}}

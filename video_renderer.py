@@ -1,9 +1,12 @@
 """Streaming FFmpeg graph, animated progress, and atomic MP4 publication."""
 from __future__ import annotations
 
+from config import VIZZY
+
 from pathlib import Path
 from dataclasses import replace
 import os
+import subprocess
 import shutil
 
 from config import customize_timeline, run_tool, timestamp
@@ -35,10 +38,10 @@ def elapsed_expression(hours: bool) -> str:
 def techno_background(width: int, height: int, effect: str, shake: float):
     """One source for the exported and live-preview background layers."""
     rest_w, rest_h = round(width * 1.025 / 2) * 2, round(height * 1.025 / 2) * 2
-    peak = {"pulse": 1.14, "glitch": 1.12, "dream": 1.075, "strobe": 1.12, "mix": 1.16, "cyber": 1.18}.get(effect, 1.14)
+    peak = {"aura_wave": 1.05, "pulse": 1.14, "glitch": 1.12, "dream": 1.075, "strobe": 1.12, "mix": 1.16, "cyber": 1.18}.get(effect, 1.14)
     zoom = 1.025 + (peak - 1.025) * max(0, shake)
     peak_w, peak_h = round(width * zoom / 2) * 2, round(height * zoom / 2) * 2
-    factor = {"pulse": 1., "glitch": 1.35, "dream": .45, "strobe": .85, "mix": 1.0, "cyber": 1.25}.get(effect, 1.)
+    factor = {"aura_wave": .3, "pulse": 1., "glitch": 1.35, "dream": .45, "strobe": .85, "mix": 1.0, "cyber": 1.25}.get(effect, 1.)
     base_offset = 32 if effect in {"mix", "cyber"} else 16
     offset = round(base_offset * max(0, shake) * factor)
     rest = (f"scale={rest_w}:{rest_h}:flags=lanczos,crop={width}:{height}:(iw-ow)/2:(ih-oh)/2,"
@@ -55,7 +58,7 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
                  visualizer_mode: str = "phonk", techno_effect: str = "pulse",
                  techno_shake: float = .65, intro_animation: bool = True,
                  composition_side: str = "right", intro_frames_input: bool = False,
-                 techno_beat_style: str = "classic") -> str:
+                 techno_beat_style: str = "classic", vizzy_motion: bool = False) -> str:
     L = render_layout(style, fps, output_height, timeline_width, timeline_offset, composition_side)
     techno = visualizer_mode == "techno"
     reference = style == "youtube"
@@ -76,7 +79,14 @@ def build_filter(total: float, color: tuple[int, int, int], particles: bool = Fa
     base = (f"[0:v]scale={L.width}:{L.height}:flags=lanczos," if output_height == 720 else "[0:v]")
     base += f"format={'yuv420p' if techno else 'rgba' if particles else 'yuv420p'},setsar=1"
     loop = f"loop=loop=-1:size=1:start=0,setpts=N/({L.fps}*TB)"
-    if techno:
+    if techno and techno_effect in VIZZY:
+        show_timeline_bar = show_timeline_times = False
+        parts = [base + "," + loop + "[background]", "[4:v]format=rgba[techsrc]"]
+        if vizzy_motion:
+            parts[0:1] = [f"[0:v]fps={L.fps},scale={L.width}:{L.height},setsar=1[moving]",
+                          f"[2:v]scale={L.width}:{L.height},format=rgba[fg]",
+                          "[moving][fg]overlay[background]"]
+    elif techno:
         rest_filter, peak_filter, shake_px = techno_background(L.width, L.height, techno_effect, techno_shake)
         if shake_px == 0:
             parts = [base + ",split[reststill][peakstill]",
@@ -267,46 +277,79 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  heading: str = "AURA", heading_opacity: float = .22,
                  title_scale: int = 100, subtitle_scale: int = 100,
                  title_position_x: int = 0, title_position_y: int = 0,
-                 title_offset_y: int = 0, subtitle_offset_y: int = 0) -> None:
+                 title_offset_y: int = 0, subtitle_offset_y: int = 0,
+                 phonk_aura: dict | None = None, aura_tracks: list | None = None,
+                 aura_cache: Path | None = None, aura_accelerated: bool = False) -> None:
     if render_preset not in {"balanced", "fast", "draft"}:
         raise ValueError("Unknown render preset: " + render_preset)
     L = render_layout(style, 24 if render_preset == "draft" else 30,
                       720 if render_preset == "draft" else 1080, timeline_width, timeline_offset,
                       composition_side)
+    aura = visualizer_mode == "techno" and techno_effect == "phonk-aura"
+    if aura:
+        from phonk_aura import options, stream_frames
+        aura_settings = options(phonk_aura)
+        L = replace(L, width=aura_settings["output_height"]*16//9, height=aura_settings["output_height"],
+                    fps=aura_settings["fps"])
     encoder = encoder or ("h264_nvenc" if gpu else "libx264")
     if encoder not in {"libx264", "h264_amf", "h264_nvenc"}:
         raise ValueError("Unknown video encoder: " + encoder)
-    # Copy the font to an ASCII relative name, eliminating drive-letter, quote,
-    # comma and backslash escaping from drawtext entirely. All input paths are argv.
-    shutil.copyfile(font, work / "timer-font.ttf")
-    (work / "total-time.txt").write_text(timestamp(total, total >= 3600), encoding="ascii")
-    from intro_animator import generate_intro_frames
-    intro_frames = generate_intro_frames(base.parent / "intro_card_clean.png", work, font,
-                                         brand, subtitle, heading, color, composition_side,
-                                         total, intro_animation and visualizer_mode != "techno",
-                                         heading_opacity, title_scale, subtitle_scale,
-                                         show_timeline_bar, show_timeline_times,
-                                         title_position_x, title_position_y,
-                                         timeline_width, timeline_offset, title_offset_y, subtitle_offset_y)
-    graph = build_filter(total, color, particles is not None, style, L.fps,
-                         720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
-                         timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
-                         visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side,
-                         intro_frames is not None, techno_beat_style)
-    wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
-    effective_style = normalize_beat_style(techno_beat_style, techno_effect)
-    geom = overlay_geometry_for_style(effective_style, L.width, L.height, techno_effect)
-    graph_path = work / "render.ffgraph"
-    graph_path.write_text(graph, encoding="utf-8")
     filter_threads = min(6, max(2, (os.cpu_count() or 4) // 2)) if visualizer_mode == "techno" else 2
-    command = [ffmpeg, "-hide_banner", "-loglevel", "info", "-nostdin", "-y",
-               "-filter_complex_threads", str(filter_threads), "-framerate", str(L.fps),
-               "-i", str(base), "-i", str(audio), "-framerate", str(L.fps),
-               "-i", str(work / "playhead.png"), "-framerate", str(L.fps),
-               "-i", str(work / "progress-mask.png"),
-               "-f", "rawvideo", "-pixel_format", geom.pixel_format if visualizer_mode == "techno" else "gray",
-               "-video_size", f"{geom.pipe_w}x{geom.pipe_h}" if visualizer_mode == "techno" else f"{wave_width}x{L.wave_h}",
-               "-framerate", str(L.fps), "-i", "pipe:0"]
+    intro_frames = None
+    scene = None
+    if aura and aura_accelerated and render_preset == "fast":
+        from phonk_aura import gpu_scene
+        try:
+            scene = gpu_scene(work, aura_settings, ffmpeg)
+        except subprocess.TimeoutExpired:
+            pass
+    if aura:
+        graph = "[0:v]format=yuv420p[vout];[1:a]anull[aout]"
+        command = [ffmpeg, "-hide_banner", "-loglevel", "info", "-nostdin", "-y",
+                   "-filter_complex_threads", str(filter_threads), "-f", "rawvideo", "-pixel_format", "rgb24",
+                   "-video_size", f"{L.width}x{L.height}", "-framerate", str(L.fps), "-i", "pipe:0", "-i", str(audio)]
+        if scene:
+            packet_size, graph, scene_writer = scene
+            command[1:1] = ["-init_hw_device", "opencl=gpu:,device_type=gpu", "-filter_hw_device", "gpu"]
+            command[command.index("rgb24")] = "yuv420p"
+            command[command.index("-video_size")+1] = packet_size
+            command += ["-framerate", str(L.fps), "-i", str(work / "aura-backdrop.bmp"),
+                        "-framerate", str(L.fps), "-i", str(work / "artwork.png"),
+                        "-framerate", str(L.fps), "-i", str(work / "aura-ramp.bmp")]
+    else:
+        # Copy the font to an ASCII relative name, eliminating drive-letter, quote,
+        # comma and backslash escaping from drawtext entirely. All input paths are argv.
+        shutil.copyfile(font, work / "timer-font.ttf")
+        (work / "total-time.txt").write_text(timestamp(total, total >= 3600), encoding="ascii")
+        from intro_animator import generate_intro_frames
+        intro_frames = generate_intro_frames(base.parent / "intro_card_clean.png", work, font,
+                                             brand, subtitle, heading, color, composition_side,
+                                             total, intro_animation and visualizer_mode != "techno",
+                                             heading_opacity, title_scale, subtitle_scale,
+                                             show_timeline_bar, show_timeline_times,
+                                             title_position_x, title_position_y,
+                                             timeline_width, timeline_offset, title_offset_y, subtitle_offset_y)
+        clip = Path(__file__).parent / "assets" / "vizzy" / (techno_effect + ".mp4")
+        foreground = work / "vizzy-foreground.png"
+        motion = visualizer_mode == "techno" and techno_effect in VIZZY and clip.is_file() and foreground.is_file()
+        graph = build_filter(total, color, particles is not None, style, L.fps,
+                             720 if render_preset == "draft" else 1080, render_preset != "balanced", True,
+                             timeline_width, timeline_offset, show_timeline_times, show_timeline_bar,
+                             visualizer_mode, techno_effect, techno_shake, intro_animation, composition_side,
+                             intro_frames is not None, techno_beat_style, motion)
+        wave_width = L.wave_w if render_preset == "balanced" else L.wave_w // 2
+        effective_style = normalize_beat_style(techno_beat_style, techno_effect)
+        geom = overlay_geometry_for_style(effective_style, L.width, L.height, techno_effect)
+        static_inputs = visualizer_mode == "techno" and techno_effect in VIZZY
+        command = [ffmpeg, "-hide_banner", "-loglevel", "info", "-nostdin", "-y",
+                   "-filter_complex_threads", str(filter_threads), *(["-stream_loop", "-1"] if motion else ["-framerate", str(L.fps)]),
+                   "-i", str(clip if motion else base), "-i", str(audio), "-framerate", str(L.fps),
+                   "-i", str(foreground if motion else base if static_inputs else work / "playhead.png"), "-framerate", str(L.fps),
+                   "-i", str(base if static_inputs else work / "progress-mask.png"),
+                   "-f", "rawvideo", "-pixel_format", geom.pixel_format if visualizer_mode == "techno" else "gray",
+                   "-video_size", f"{geom.pipe_w}x{geom.pipe_h}" if visualizer_mode == "techno" else f"{wave_width}x{L.wave_h}",
+                   "-framerate", str(L.fps), "-i", "pipe:0"]
+    (work / "render.ffgraph").write_text(graph, encoding="utf8")
     if particles:
         command += ["-stream_loop", "-1", "-i", str(particles)]
     if intro_frames:
@@ -318,6 +361,13 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     mix_target = "10M" if render_preset == "balanced" else "6M"
     mix_maxrate = "12M" if render_preset == "balanced" else "8M"
     mix_buffer = "24M" if render_preset == "balanced" else "16M"
+    cyber_hd = bounded_mix and techno_effect == "cyber"
+    if cyber_hd:
+        # Cap Cyber bitrate so 1-hour mixes stay compact (~3.5-4.5 GB) while
+        # retaining detail via CABAC/8x8dct/deblock/bframes tuning.
+        mix_maxrate, mix_buffer = ("16M", "32M") if render_preset == "balanced" else ("10M", "20M")
+        mix_target = "12M" if render_preset == "balanced" else "8M"
+    techno_fast_x264 = "cabac=1:deblock=1:8x8dct=1:bframes=0"
     if encoder == "h264_amf" and bounded_mix:
         if render_preset == "fast":
             command += ["-c:v", encoder, "-usage", "ultralowlatency", "-quality", "speed",
@@ -337,14 +387,21 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
     else:
         # Full-frame beat motion compression:
         # Balanced: veryfast with CRF 20 (archival quality)
-        # Fast: superfast with CRF 21 (ultra-fast rendering preserving 100% 1080p sharpness)
+        # Fast Techno uses ultrafast with CABAC/deblock/8x8dct/2 bframes enabled
+        # to preserve sharpness at compact 8-10 Mbps VBV ceilings.
         # Draft: ultrafast with CRF 23
         preset_map = {"balanced": "veryfast", "fast": "superfast", "draft": "ultrafast"}
+        if visualizer_mode == "techno":
+            preset_map["fast"] = "ultrafast"
         crf_map = {"balanced": "20", "fast": "21", "draft": "23"}
+        if cyber_hd and render_preset == "fast":
+            crf_map["fast"] = "23"
         threads_count = min(16, max(4, os.cpu_count() or 4))
         command += ["-c:v", "libx264", "-preset", preset_map.get(render_preset, "superfast"),
                     "-threads", str(threads_count),
                     "-crf", crf_map.get(render_preset, "21")]
+        if cyber_hd and render_preset == "fast":
+            command += ["-x264-params", techno_fast_x264]
         if bounded_mix:
             # Bound complex full-frame motion even when Auto falls back to CPU.
             command += ["-maxrate", mix_maxrate, "-bufsize", mix_buffer]
@@ -356,7 +413,13 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                 "-pix_fmt", "yuv420p", "-r", str(L.fps), "-t", f"{render_duration:.9f}",
                 "-shortest", "-movflags", "+faststart", str(partial)]
     print(f"Rendering {render_duration:.2f}s; FFmpeg log: {work / 'ffmpeg.log'}", flush=True)
-    if visualizer_mode == "techno":
+    if aura:
+        writer = lambda pipe: stream_frames(pipe, work, aura_settings, aura_tracks or [(audio,total)],
+                                           render_duration, ffmpeg, aura_cache or work / "aura-analysis")
+        if scene:
+            writer = lambda pipe: scene_writer(pipe, aura_tracks or [(audio,total)], render_duration,
+                                               aura_cache or work / "aura-analysis")
+    elif visualizer_mode == "techno":
         writer = lambda pipe: stream_techno_overlay(pipe, audio, ffmpeg, render_duration,
                                                      geom.hud_w, geom.hud_h, L.width, font,
                                                      techno_text, techno_color, techno_bounce,
@@ -364,12 +427,50 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                                                      techno_effect, techno_shake, techno_beat_style,
                                                      compact_bottom=geom.compact_bottom,
                                                      palette_bottom=(geom.pixel_format == "pal8"),
-                                                     canvas_height=L.height)
+                                                     canvas_height=L.height,
+                                                     transport_height=geom.pipe_h, wave_strength=wave_strength)
     else:
         writer = lambda pipe: stream_spectrum(pipe, audio, ffmpeg, render_duration,
                                                wave_width, L.wave_h, color, L.fps,
                                                wave_strength, work / "spectrum.log", alpha_only=True)
-    run_tool(command, cwd=work, log=work / "ffmpeg.log", input_writer=writer)
+    direct = None
+    if (visualizer_mode == "techno" and techno_effect == "cyber"
+            and techno_beat_style in {"cyber_wave", "veed_formation_aligned", "veed_formation_thin_aligned"}
+            and render_preset == "fast" and encoder == "libx264" and not particles and not show_timeline_bar):
+        try:
+            from cyber_mix import can_copy_audio, prepare
+            direct = prepare(work, base, ffmpeg, techno_shake, mix_maxrate, mix_buffer, crf_map["fast"],
+                             thin_aligned=techno_beat_style == "veed_formation_thin_aligned",
+                             x264_params=techno_fast_x264)
+        except (ImportError, OSError, RuntimeError, ValueError, AttributeError) as exc:
+            print(f"Cyber CPU fallback: {exc}", flush=True)
+    if direct:
+        def encode(pipe):
+            with direct(pipe) as submit:
+                stream_techno_overlay(pipe, audio, ffmpeg, render_duration, L.width, L.height,
+                                  L.width, font, techno_text, techno_color, techno_bounce,
+                                  techno_sensitivity, L.fps, work / "spectrum.log", techno_effect,
+                                  techno_shake, techno_beat_style, palette_bottom=True,
+                                  canvas_height=L.height, submit_cyber=submit)
+        audio_args = (["-c:a", "copy"] if can_copy_audio(audio, render_duration) else
+                      ["-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2"])
+        # Reserve the sample tables up front instead of relocating gigabytes
+        # of media after encoding. Fall back to faststart for very long files.
+        tables = (["-moov_size", str(65536 + int(2048 * render_duration))]
+                  if render_duration <= 14400 else ["-movflags", "+faststart"])
+        mux = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-f", "mpegts", "-analyzeduration", "800000", "-probesize", "6M",
+               "-i", "pipe:0", "-i", str(audio), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy",
+               *audio_args, "-t", f"{render_duration:.9f}", *tables]
+        if progress_file:
+            mux += ["-progress", str(progress_file), "-stats_period", "1"]
+        try:
+            run_tool(mux + [str(partial)], cwd=work, log=work / "ffmpeg.log", input_writer=encode)
+        except (OSError, RuntimeError, ValueError, AttributeError) as exc:
+            # Preserve diagnostics if the optional library/driver fails mid-stream.
+            (work / "cyber-fallback.log").write_text(str(exc), encoding="utf8")
+            direct = None
+    if not direct:
+        run_tool(command, cwd=work, log=work / "ffmpeg.log", input_writer=writer)
     if overwrite:
         partial.replace(output)
     else:

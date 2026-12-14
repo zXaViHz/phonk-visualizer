@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
@@ -43,6 +44,13 @@ def _sync_tail_buffer(buffers: dict[str, Any], active_arr: np.ndarray, count: in
         smoothed[n:] = 0.0
 
 
+@lru_cache(maxsize=8)
+def _aligned_bands(count):
+    positions = [i / max(1, count - 1) for i in range(count)]
+    return (np.array([round_half_up((p ** 1.22) * 47) for p in positions]),
+            np.array([math.exp(-2.2 * p) for p in positions]))
+
+
 def compute_bar_amplitudes(
     values48: Any,
     count: int,
@@ -61,6 +69,21 @@ def compute_bar_amplitudes(
     decay_c = smooth_factor(0.60, fps)
     max_v = float(np.max(values48)) if len(values48) else 0.0
     is_silent = (rms < 0.002) and (max_v < 0.002) and (kick_pulse < 0.002)
+
+    if style_id in {"veed_formation_aligned", "veed_formation_thin_aligned"} and not mirror_freq:
+        # Keep intermediate arithmetic in float64, just like the scalar path.
+        indices, kicks = _aligned_bands(count)
+        raw = np.clip(np.asarray(values48, dtype=np.float64)[indices] * sensitivity, 0, 1)
+        energy = min(.35, rms * 1.35 * sensitivity)
+        mult = .56 + kick_pulse * (.42 * kicks + .12) * bounce
+        val = (raw ** gamma + energy * .45) * mult + kick_pulse * (.16 * kicks * bounce)
+        target = 0. if is_silent else soft_knee_compress(val, .75, bounce)
+        previous = arr[:count].astype(np.float64)
+        current = previous + (target - previous) * np.where(target > previous, attack_c, decay_c)
+        current[current < .0005] = 0
+        arr[:count] = current
+        _sync_tail_buffer(buffers, arr, count)
+        return current.tolist()
 
     out: list[float] = []
     half = max(1, (count - 1) / 2.0)
@@ -93,6 +116,7 @@ def compute_bar_amplitudes(
     return out
 
 
+@lru_cache(maxsize=1024)
 def _envelope_for_bar_style(style_id: str, u: float, i: int) -> float:
     if style_id == "veed_formation":
         # #01 (R1C1): Twin-lobe symmetric green bar profile with center valley
@@ -162,6 +186,18 @@ def _draw_capsule_bar(draw: Any, x: int, top: int, bar_w: int, h_px: int, radius
         return
     r = max(1, min(radius, bar_w // 2, h_px // 2))
     draw.rounded_rectangle(box, radius=r, fill=fill_rgba)
+
+
+@lru_cache(maxsize=16)
+def _thin_columns(pad_x, step, count, duty):
+    """Only the top of each bottom-aligned column changes during playback."""
+    width = max(2, min(round_half_up(step * duty), round_half_up(step * .44)))
+    columns = []
+    for i in range(count):
+        left = round_half_up(pad_x + i * step + (step - width) / 2.)
+        envelope = _envelope_for_bar_style("veed_formation_thin_aligned", i / (count - 1), i)
+        columns.append((left, left + width - 1, envelope))
+    return tuple(columns)
 
 
 def render_veed_bar_style(img: Any, draw: Any, style_id: str, frame_state: dict[str, Any]) -> None:
@@ -262,6 +298,17 @@ def render_veed_bar_style(img: Any, draw: Any, style_id: str, frame_state: dict[
 
     fill_primary = rgba_tuple(primary, 0.95)
     fill_tint = rgba_tuple(tint_light, 0.92)
+    if img.mode == "L" and norm in {"veed_formation_thin_aligned", "veed_formation_aligned"}:
+        # Exact primary@95% is stored in the transport palette; no quantization.
+        fill_primary = 1
+        if norm == "veed_formation_thin_aligned":
+            minimum = max(6, round_half_up(hud_h * .038))
+            span = min(baseline - min_top_pad, round_half_up(hud_h * .39)) - minimum
+            columns = _thin_columns(pad_x, step, count, cfg["duty"])
+            for level, (left, right, envelope) in zip(bars, columns):
+                height = max(minimum, round_half_up(minimum + level * envelope * span))
+                draw.rectangle((left, max(min_top_pad, baseline - height), right, baseline - 1), fill=1)
+            return
 
     for i in range(count):
         u = i / max(1, count - 1)

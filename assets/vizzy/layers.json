@@ -1,0 +1,202 @@
+{
+  "white_visualizer": [
+    {
+      "layer": "Icons",
+      "name": "Image",
+      "file": "9d39a669987b.png",
+      "x": 2.5,
+      "y": -298.1,
+      "sx": 0.03,
+      "sy": 0.03,
+      "fit": false
+    },
+    {
+      "layer": "Icons",
+      "name": "Image",
+      "file": "e7cde5c8619b.png",
+      "x": 50.0,
+      "y": -298.1,
+      "sx": 0.03,
+      "sy": 0.03,
+      "fit": false
+    },
+    {
+      "layer": "Icons",
+      "name": "Image",
+      "file": "870f215b2d36.png",
+      "x": -462.5,
+      "y": -440.0,
+      "sx": 0.07,
+      "sy": 0.07,
+      "fit": false
+    },
+    {
+      "layer": "Icons",
+      "name": "Image",
+      "file": "49ec5ab2f453.png",
+      "x": -120.0,
+      "y": -300.0,
+      "sx": 0.032,
+      "sy": 0.032,
+      "fit": true
+    },
+    {
+      "layer": "Icons",
+      "name": "Image",
+      "file": "6ae1bd9a10bf.png",
+      "x": -50.0,
+      "y": -298.1,
+      "sx": 0.03,
+      "sy": 0.03,
+      "fit": false
+    },
+    {
+      "layer": "Disk",
+      "name": "Disk",
+      "file": "7c8998ecdb9d.png",
+      "x": 120.0,
+      "y": -300.0,
+      "sx": 0.032,
+      "sy": 0.032,
+      "fit": true
+    }
+  ],
+  "syrex": [
+    {
+      "layer": "Background Layer",
+      "name": "Image",
+      "file": "a6bb36ba2719.png",
+      "x": 0.0,
+      "y": -350.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Lyrics box",
+      "name": "Lyrics box",
+      "file": "13a407eb824f.png",
+      "x": 0.0,
+      "y": 470.0,
+      "sx": 1.0,
+      "sy": 0.1,
+      "fit": true
+    }
+  ],
+  "neon_drink": [
+    {
+      "layer": "Unnamed Layer",
+      "name": "Image",
+      "file": "da4c69e2dcbd.png",
+      "x": 0.0,
+      "y": 0.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Unnamed Layer",
+      "name": "Image",
+      "file": "a72314ffb353.png",
+      "x": 0.0,
+      "y": 0.0,
+      "sx": 0.32,
+      "sy": 0.32,
+      "fit": true
+    }
+  ],
+  "aria_edge": [
+    {
+      "layer": "Neon",
+      "name": "Neon Up",
+      "file": "42079114b3d9.png",
+      "x": 0.0,
+      "y": 400.0,
+      "sx": 1.29,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Bar",
+      "name": "Bar Up",
+      "file": "20faed7d3941.png",
+      "x": 0.0,
+      "y": 750.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Back Girl",
+      "name": "Back Girl Image",
+      "file": "e3d46c8a2d6b.png",
+      "x": 0.0,
+      "y": 0.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Edge Girl",
+      "name": "Edge Girl Image",
+      "file": "ff0afa21838e.png",
+      "x": 0.0,
+      "y": 0.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Neon",
+      "name": "Neon Down",
+      "file": "089f33f32c80.png",
+      "x": 0.0,
+      "y": -400.0,
+      "sx": 1.29,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "Bar",
+      "name": "Bar Down",
+      "file": "6cbfaa92bb76.png",
+      "x": 0.0,
+      "y": -750.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    }
+  ],
+  "anime_dubstep": [
+    {
+      "layer": "outline",
+      "name": "Image",
+      "file": "a586f08a4d60.png",
+      "x": -845.0,
+      "y": -225.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "outline",
+      "name": "Image",
+      "file": "db85cb86c940.png",
+      "x": 0.0,
+      "y": -840.0,
+      "sx": 1.0,
+      "sy": 1.0,
+      "fit": true
+    },
+    {
+      "layer": "logo",
+      "name": "Image",
+      "file": "c24eb92f7f11.png",
+      "x": -425.0,
+      "y": -370.0,
+      "sx": 0.15,
+      "sy": 0.15,
+      "fit": true
+    }
+  ]
+}

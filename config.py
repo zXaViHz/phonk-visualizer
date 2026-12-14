@@ -148,3 +148,27 @@ def run_tool(command: list[str], *, cwd: Path | None = None, log: Path | None = 
                 raise RuntimeError(f"{Path(command[0]).name} failed ({code}):\n{detail}")
         capture.seek(0)
         return capture.read().decode("utf-8", errors="replace")
+
+
+# Geometry uses the 1920x1080 design canvas. Each segment is a bank of
+# rounded strokes: first/last anchor, direction, thickness and colour.
+VIZZY = {
+    "phonk-aura": (20,350,64,[(0,540,633,540,0,-.5,2,"#ffffff"),(0,540,633,540,0,.5,2,"#ffffff"),(1920,540,1287,540,0,-.5,2,"#ffffff"),(1920,540,1287,540,0,.5,2,"#ffffff")]),
+    "record_label": (20,350,36,[(892,768,1641,768,0,-1,13,"#ffffff")]),
+    "white_visualizer": (20,120,64,[(664,773,664,463,-.52,0,4,"#ffffff"),(1256,182,1256,493,.52,0,4,"#ffffff")]),
+    "syrex": (2,300,150,[(0,925,1920,925,0,-.40,24,"#240235")]),
+    "neon_drink": (1,400,64,[(548,128,1372,128,0,-.48,2,"#ffffff"),(548,128,1372,128,0,-.456,2,"#fe71e8")]),
+    "aria_edge": (20,130,128,[(0,0,1920,1080,0,0,1,"#ffffff")]),
+    "anime_dubstep": (20,120,64,[(296,1039,1108,1039,0,-.62,4,"#000000"),(1920,1039,1108,1039,0,-.62,4,"#000000")]),
+}
+
+# Each bank describes the trailing audio window in milliseconds and its taper.
+VIZZY_WINDOWS = {
+    "phonk-aura": [(200,"gaussian")],
+    "record_label": [(172,"gaussian")],
+    "white_visualizer": [(250,"gaussian")],
+    "syrex": [(200,"hamming")],
+    "neon_drink": [(250,"gaussian"),(275,"gaussian")],
+    "aria_edge": [(200,"hann")],
+    "anime_dubstep": [(250,"gaussian")],
+}

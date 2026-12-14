@@ -1,7 +1,11 @@
 """Isolated worker used by the local web app. No user-supplied commands."""
 from __future__ import annotations
 
+from config import VIZZY
+
 import argparse
+import json
+import math
 import os
 from pathlib import Path
 import random
@@ -9,7 +13,7 @@ import shutil
 import time
 
 from audio_processor import Track, process_audio
-from config import find_font, parse_color
+from config import find_font, parse_color, run_tool
 from layout_builder import build_layout
 from video_renderer import check_encoder, render_video
 from web_store import StudioStore, read_json, write_json
@@ -48,35 +52,65 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
         status("layout", "Đang dựng ảnh và chữ…" if settings["image_mode"] != "raw" or mode_techno
                else "Đang tách nhân vật và dựng chữ…", .08)
         cached_subject = store.subjects / (request["image_id"] + ".png")
-        base = build_layout(store.upload_path(request["image_id"], "image"), work, find_font(), color,
-                            raw=settings["image_mode"] == "raw" and not mode_techno,
-                            title="" if mode_techno else settings["title"],
-                            subtitle="" if mode_techno else settings["subtitle"], style=settings["style"],
-                            heading="" if mode_techno else settings["heading"],
-                            overlay_text=settings["image_mode"] == "overlay" and not mode_techno,
-                            foreground_image=(cached_subject if cached_subject.is_file() and not mode_techno else None),
-                            heading_opacity=settings.get("heading_opacity", .50),
-                            timeline_width=settings.get("timeline_width", 100),
-                            timeline_offset=settings.get("timeline_offset", 0),
-                            show_timeline_bar=settings.get("show_timeline_bar", True) and not mode_techno,
-                            title_scale=settings.get("title_scale", 100),
-                            subtitle_scale=settings.get("subtitle_scale", 100),
-                            title_position_x=settings.get("title_position_x", 0),
-                            title_position_y=settings.get("title_position_y", 0),
-                            title_offset_y=settings.get("title_offset_y", 0),
-                            subtitle_offset_y=settings.get("subtitle_offset_y", 0),
-                            composition_side=settings.get("composition_side", "right"),
-                            char_zoom=settings.get("char_zoom", 1.35),
-                            brand=settings.get("title", "Empire Phonk"),
-                            full_frame=mode_techno,
-                            ready_image=settings.get("image_mode") == "ready" and not mode_techno,
-                            clear_image=settings.get("image_mode") == "clear" and not mode_techno)
+        aura = settings.get("visualizer_mode") == "techno" and settings.get("techno_effect") == "phonk-aura"
+        if aura:
+            from phonk_aura import ANALYSIS_CACHE_ID, AuraRenderer, layer_key, media_paths, options, prepare_layers
+            import numpy as np
+            aura_settings = options(settings.get("phonk_aura"))
+            artwork, background, is_video = media_paths(store, request["image_id"], aura_settings)
+            cached = store.previews / layer_key(artwork, background, aura_settings)
+            base = work / "temp_base_layout.png"
+            if (cached / base.name).is_file():
+                names = ["artwork.png", "background.png", "text.png"]
+                if is_video:
+                    names.append("background.mp4")
+                try:
+                    for name in names:
+                        os.link(cached / name, work / name)
+                except OSError:
+                    # The preview cache can be cleared independently of a running job.
+                    for name in names:
+                        (work / name).unlink(missing_ok=True)
+                    prepare_layers(artwork, background, is_video, work, aura_settings, ffmpeg)
+                else:
+                    renderer = AuraRenderer(work, aura_settings, 1920, 1080)
+                    renderer.frame(np.zeros(aura_settings["spectrum_points"] + 1)).save(base)
+            else:
+                prepare_layers(artwork, background, is_video, work, aura_settings, ffmpeg)
+        elif settings.get("visualizer_mode") == "techno" and settings.get("techno_effect") in VIZZY:
+            from layout_builder import record_label_art
+            base = record_label_art(store.upload_path(request["image_id"], "image"), work, find_font(), settings.get("record_artist","Artist"), settings.get("record_song","Song"), settings["techno_effect"])
+        else:
+            base = build_layout(store.upload_path(request["image_id"], "image"), work, find_font(), color,
+                                raw=settings["image_mode"] == "raw" and not mode_techno,
+                                title="" if mode_techno else settings["title"],
+                                subtitle="" if mode_techno else settings["subtitle"], style=settings["style"],
+                                heading="" if mode_techno else settings["heading"],
+                                overlay_text=settings["image_mode"] == "overlay" and not mode_techno,
+                                foreground_image=(cached_subject if cached_subject.is_file() and not mode_techno else None),
+                                heading_opacity=settings.get("heading_opacity", .50),
+                                timeline_width=settings.get("timeline_width", 100),
+                                timeline_offset=settings.get("timeline_offset", 0),
+                                show_timeline_bar=settings.get("show_timeline_bar", True) and not mode_techno,
+                                title_scale=settings.get("title_scale", 100),
+                                subtitle_scale=settings.get("subtitle_scale", 100),
+                                title_position_x=settings.get("title_position_x", 0),
+                                title_position_y=settings.get("title_position_y", 0),
+                                title_offset_y=settings.get("title_offset_y", 0),
+                                subtitle_offset_y=settings.get("subtitle_offset_y", 0),
+                                composition_side=settings.get("composition_side", "right"),
+                                char_zoom=settings.get("char_zoom", 1.35),
+                                brand=settings.get("title", "Empire Phonk"),
+                                full_frame=mode_techno,
+                                ready_image=settings.get("image_mode") == "ready" and not mode_techno,
+                                clear_image=settings.get("image_mode") == "clear" and not mode_techno)
         tracks = []
         for upload_id in request["audio_ids"]:
             metadata = store.upload(upload_id, "audio")
             tracks.append(Track(store.upload_path(upload_id), metadata["duration"], Path(metadata["name"]).stem))
         if settings["shuffle"]:
             random.Random(settings["seed"]).shuffle(tracks)
+        aura_tracks = [(track.path, track.duration) for track in tracks]
 
         def on_track(index: int, count: int, name: str) -> None:
             status("audio", f"Đang xử lý nhạc {index + 1}/{count}: {name}", .20 + .24 * index / count)
@@ -115,26 +149,46 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
             techno_effect="cyber" if (settings.get("visualizer_mode") == "techno_mix" and settings.get("techno_effect") == "cyber") else ("mix" if settings.get("visualizer_mode") == "techno_mix" else settings.get("techno_effect", "pulse")),
             techno_shake=settings.get("techno_shake", .65),
             techno_beat_style=settings.get("techno_beat_style", "classic"))
+        if aura:
+            render_options.update(phonk_aura=settings.get("phonk_aura", {}), aura_tracks=aura_tracks,
+                                  aura_cache=store.previews / ANALYSIS_CACHE_ID, aura_accelerated=True)
 
         def render() -> None:
             render_video(base, audio.path, work, job_dir / "video.mp4", find_font(),
                          audio.total_duration, audio.render_duration, color, ffmpeg, **render_options)
 
-        try:
-            render()
-        except RuntimeError as exc:
-            message = str(exc).lower()
-            gpu_runtime_error = encoder in {"h264_amf", "h264_nvenc"} and any(
-                token in message for token in ("h264_amf", "h264_nvenc", "cuvid", "cuda", "amf", "gpu"))
-            if not gpu_runtime_error:
-                raise
-            encoder = check_encoder(ffmpeg, encoder="cpu")
-            render_options["encoder"] = encoder
-            (work / "render.mp4").unlink(missing_ok=True)
-            status("render", "GPU không khởi tạo được; đang tiếp tục bằng CPU, giữ nguyên Full HD…", .45,
-                   total_duration=audio.total_duration, render_duration=audio.render_duration,
-                   encoder=encoder, render_preset=settings.get("render_preset", "fast"))
-            render()
+        while True:
+            try:
+                render()
+                break
+            except RuntimeError as exc:
+                message = str(exc).lower()
+                if render_options.get("aura_accelerated") and "opencl" in message:
+                    render_options["aura_accelerated"] = False
+                    continue
+                if encoder not in {"h264_amf", "h264_nvenc"} or not any(
+                    token in message for token in ("h264_amf", "h264_nvenc", "cuvid", "cuda", "amf", "gpu")
+                ):
+                    raise
+                encoder = check_encoder(ffmpeg, encoder="cpu")
+                render_options.update(encoder=encoder, aura_accelerated=False)
+                status("render", "GPU không khởi tạo được. Đang tiếp tục bằng CPU…", .45,
+                       total_duration=audio.total_duration, render_duration=audio.render_duration,
+                       encoder=encoder, render_preset=settings.get("render_preset", "fast"))
+        if aura:
+            streams = json.loads(run_tool([ffprobe,"-v","error","-show_entries",
+                "stream=codec_type,width,height,duration,nb_frames","-of","json",
+                str(job_dir / "video.mp4")]))["streams"]
+            video = next((v for v in streams if v.get("codec_type") == "video"), {})
+            sound = next((v for v in streams if v.get("codec_type") == "audio"), {})
+            fps = aura_settings["fps"]
+            height = aura_settings["output_height"]
+            expected = audio.render_duration
+            if (video.get("width") != height*16//9 or video.get("height") != height
+                    or not video or abs(int(video.get("nb_frames",0))-math.ceil(expected*fps)) > 1
+                    or abs(float(video.get("duration",0))-expected) > 1/fps+.002
+                    or not sound or abs(float(sound.get("duration",0))-expected) > .1):
+                raise RuntimeError("MP4 không khớp kích thước hoặc thời lượng hình/tiếng của bản dựng.")
         shutil.copyfile(audio.tracklist, job_dir / "tracklist.txt")
         write_json(job_dir / "state.json", {"status": "completed", "stage": "completed", "progress": 1,
                                             "message": "Video đã sẵn sàng!", "updated": time.time(),

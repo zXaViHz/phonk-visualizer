@@ -64,6 +64,8 @@ class Resources:
                     jobs.add(path.name)
                     uploads.add(valid_id(manifest["image_id"]))
                     uploads.update(valid_id(value) for value in manifest["audio_ids"])
+                    aura = manifest.get("settings", {}).get("phonk_aura", {})
+                    uploads.update(valid_id(aura[key]) for key in ("background_id", "artwork_id") if aura.get(key))
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 raise ResourceBusy("Không đọc được trạng thái bản dựng; tạm khóa xóa để bảo vệ dữ liệu.") from exc
         return jobs, uploads

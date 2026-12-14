@@ -1,8 +1,10 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = {video_name:'Aura Mix',heading:'AURA',title:'Empire Phonk',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,title_position_x:0,title_position_y:0,title_offset_y:0,subtitle_offset_y:0,color:'#0066FF',style:'youtube',visualizer_mode:'phonk',composition_side:'right',char_zoom:1.35,intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_beat_style:'classic',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.30,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
-const FIELD_IDS = {video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',title_position_x:'title-position-x',title_position_y:'title-position-y',title_offset_y:'title-offset-y',subtitle_offset_y:'subtitle-offset-y',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',char_zoom:'char-zoom',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_beat_style:'techno-beat-style',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
+const DEFAULTS = {record_artist:'Artist',record_song:'Song',video_name:'Aura Mix',heading:'AURA',title:'Empire Phonk',subtitle:'AURA BOOSTER',title_scale:100,subtitle_scale:100,title_position_x:0,title_position_y:0,title_offset_y:0,subtitle_offset_y:0,color:'#0066FF',style:'youtube',visualizer_mode:'phonk',composition_side:'right',char_zoom:1.35,intro_animation:true,techno_text:'TECHNO MIX',techno_color:'#39FF14',techno_effect:'pulse',techno_beat_style:'classic',techno_bounce:1,techno_sensitivity:1,techno_shake:.65,image_mode:'overlay',shuffle:false,seed:42,gpu:false,encoder:'auto',render_preset:'fast',wave_strength:1.25,heading_opacity:.30,timeline_width:100,timeline_offset:0,show_timeline_times:true,show_timeline_bar:true};
+const FIELD_IDS = {record_artist:'record-artist',record_song:'record-song',video_name:'video-name',heading:'heading',title:'title',subtitle:'subtitle',title_scale:'title-scale',subtitle_scale:'subtitle-scale',title_position_x:'title-position-x',title_position_y:'title-position-y',title_offset_y:'title-offset-y',subtitle_offset_y:'subtitle-offset-y',color:'theme-color',style:'style',visualizer_mode:'visualizer-mode',composition_side:'composition-side',char_zoom:'char-zoom',intro_animation:'intro-animation',techno_text:'techno-text',techno_color:'techno-color',techno_effect:'techno-effect',techno_beat_style:'techno-beat-style',techno_bounce:'techno-bounce',techno_sensitivity:'techno-sensitivity',techno_shake:'techno-shake',image_mode:'image-mode',shuffle:'shuffle',encoder:'encoder',render_preset:'render-preset',wave_strength:'wave-strength',heading_opacity:'heading-opacity',timeline_width:'timeline-width',timeline_offset:'timeline-offset',show_timeline_times:'show-timeline-times',show_timeline_bar:'show-timeline-bar'};
+const TECHNO_EFFECT_IDS = ['pulse', 'aura_wave', 'glitch', 'dream', 'strobe', 'cyber'];
+const VIZZY_EFFECT_IDS = ['record_label', 'white_visualizer', 'syrex', 'neon_drink', 'aria_edge', 'anime_dubstep'];
 const VALID_BEAT_STYLES = (typeof VeedStylesCore !== 'undefined' && VeedStylesCore.ALL_BEAT_STYLE_IDS) || ['classic','bars','blocks','wave','mirror','cyber_wave','veed_formation','veed_trio_wave','veed_formation_circle','veed_simi','veed_formation_thin_aligned','veed_frequency_lines','veed_formation_rounded','veed_echo_lines','veed_formation_aligned','veed_formation_thin','veed_harmony','veed_waves','veed_ripple_wave','veed_beam','veed_static'];
 function normalizeBeatStyleValue(style, mode) {
   if (style === 'veed_bars') return 'veed_formation_thin_aligned';
@@ -15,10 +17,12 @@ const state = {image:null,audio:[],base:null,cleanCard:null,layout:null,ready:fa
 const player = $('audio-player');
 const canvas = $('preview-canvas');
 const ctx = canvas.getContext('2d');
+let recordAnalyser, recordSamples, recordKernel;
 let audioContext, analyser, frequencies, timeSamples, magnitudes;
 let beatSpectrum = new AuraSpectrum();
 let technoFrequencyBytes = new Uint8Array(1024);
 const technoPreset = new TechnoVisualizerPreset();
+const phonkAura = new PhonkAuraEditor();
 let previewTimer, previewRunning = false, previewAgain = false, pollTimer;
 
 function icon(name) {
@@ -45,25 +49,60 @@ function totalDuration() { return readyTracks().reduce((sum,track)=>sum+track.du
 function currentSettings() {
   const result={...DEFAULTS};
   for(const [key,id] of Object.entries(FIELD_IDS)) result[key]=$(id).type==='checkbox'?$(id).checked:$(id).type==='range'?Number($(id).value):$(id).value;
+  if(result.visualizer_mode==='vizzy'){
+    const vizzyValue=$('vizzy-effect')?.value;
+    result.visualizer_mode='techno';
+    result.techno_effect=VIZZY_EFFECT_IDS.includes(vizzyValue)?vizzyValue:VIZZY_EFFECT_IDS[0];
+  }
+  if(result.visualizer_mode==='phonk-aura'){
+    if(typeof phonkAura!=='undefined') result.phonk_aura=phonkAura.value();
+    result.visualizer_mode='techno';result.techno_effect='phonk-aura';
+  }
   result.techno_beat_style=normalizeBeatStyleValue(result.techno_beat_style,result.visualizer_mode);
   if(result.visualizer_mode==='techno_mix'){
     if(result.techno_effect!=='cyber')result.techno_effect='mix';
     if(result.techno_beat_style==='classic')result.techno_beat_style=result.techno_effect==='cyber'?'cyber_wave':'blocks';
+  }else if(result.techno_effect!=='phonk-aura'&&!VIZZY_EFFECT_IDS.includes(result.techno_effect)&&!TECHNO_EFFECT_IDS.includes(result.techno_effect)){
+    result.techno_effect=DEFAULTS.techno_effect;
   }
   result.color=result.color.toUpperCase();result.techno_color=result.techno_color.toUpperCase();return result;
 }
+let lastVisualizerMode = null, timelineBeforeMix = null;
 function applySettings(settings) {
-  if(settings.visualizer_mode==='techno'&&settings.techno_effect==='mix')settings={...settings,visualizer_mode:'techno_mix'};
-  if(settings.techno_effect==='mix')settings={...settings,techno_effect:'pulse'};
+  if(typeof phonkAura!=='undefined') phonkAura.set(settings.phonk_aura||phonkAura.defaults);
+  // The saved renderer ID can belong to an AURA or Vizzy layout rather than
+  // an option in the Techno dropdown. Restore each ID to its own control.
+  const effect = settings.techno_effect;
+  const vizzy = $('vizzy-effect');
+  const vizzyOptions = vizzy?.options ? [...vizzy.options].map(option=>option.value) : VIZZY_EFFECT_IDS;
+  const technoSelect = $('techno-effect');
+  const technoOptions = technoSelect?.options ? [...technoSelect.options].map(option=>option.value) : TECHNO_EFFECT_IDS;
+  if(settings.visualizer_mode==='techno' || settings.visualizer_mode==='vizzy'){
+    if(effect==='phonk-aura') settings={...settings,visualizer_mode:'phonk-aura'};
+    else if(effect==='mix') settings={...settings,visualizer_mode:'techno_mix'};
+    else if(vizzyOptions.includes(effect)){
+      vizzy.value=effect;
+      settings={...settings,visualizer_mode:'vizzy'};
+    }else if(settings.visualizer_mode==='vizzy'&&!vizzyOptions.includes(vizzy?.value)){
+      vizzy.value=vizzyOptions[0]||VIZZY_EFFECT_IDS[0];
+    }
+  }
+  if(!technoOptions.includes(effect)){
+    settings={...settings,techno_effect:DEFAULTS.techno_effect};
+  }
   if(settings.gpu&&!settings.encoder) settings={...settings,encoder:'nvidia'};
   if(settings.techno_beat_style!==undefined) settings={...settings,techno_beat_style:normalizeBeatStyleValue(settings.techno_beat_style,settings.visualizer_mode)};
   for(const [key,id] of Object.entries(FIELD_IDS)) {
     if($(id).type==='checkbox') $(id).checked=Boolean(settings[key]??DEFAULTS[key]); else $(id).value=settings[key]??DEFAULTS[key];
   }
   syncSettings();
+  lastVisualizerMode = $('visualizer-mode').value;
+  if (lastVisualizerMode !== 'techno_mix') timelineBeforeMix = null;
 }
+let restoringProject = true;
 function saveProject() {
-  try { localStorage.setItem(STORAGE_KEY,JSON.stringify({heading_version:6,settings:currentSettings(),image_id:state.image?.id,audio_ids:readyTracks().map(t=>t.id),job_id:state.activeJob?.id})); } catch(_) { /* Storage may be disabled by the browser. */ }
+  if(restoringProject)return;
+  try { localStorage.setItem(STORAGE_KEY,JSON.stringify({heading_version:6,settings:{...currentSettings(),phonk_aura:phonkAura.value()},image_id:state.image?.id,audio_ids:readyTracks().map(t=>t.id),job_id:state.activeJob?.id})); } catch(_) { /* Storage may be disabled by the browser. */ }
 }
 function describeError(data) {
   const detail=data?.detail;
@@ -74,7 +113,7 @@ function describeError(data) {
 async function api(path, options={}) {
   const response=await fetch(path,options);
   const data=await response.json().catch(()=>({detail:'Máy chủ chưa phản hồi. Kiểm tra cửa sổ Aura Studio.'}));
-  if(!response.ok) throw new Error(describeError(data));
+  if(!response.ok) throw Object.assign(new Error(describeError(data)), {status:response.status,detail:data.detail});
   return data;
 }
 function post(path, payload) { return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); }
@@ -187,6 +226,10 @@ function syncBeatStyleGrid(activeStyle, accentHex, mixMode) {
 
 function syncSettings() {
   const settings=currentSettings();
+  const mode = $('visualizer-mode').value;
+  $('aura-layouts').hidden = mode !== 'phonk' && mode !== 'phonk-aura';
+  $('quick-aura-center').setAttribute('aria-pressed',String(mode === 'phonk-aura' && phonkAura.settings.artwork_enabled && !phonkAura.settings.ribbon_wave));
+  $('aura-powerful-mix')?.setAttribute('aria-pressed',String(mode === 'phonk-aura' && phonkAura.settings.ribbon_wave));
   const ready=settings.image_mode==='ready',clear=settings.image_mode==='clear',imageOnly=ready||clear;
   $('color-value').textContent=settings.color;
   $('wave-strength-value').textContent=settings.wave_strength.toFixed(2)+'×';
@@ -204,23 +247,45 @@ function syncSettings() {
   $('techno-bounce-value').textContent=settings.techno_bounce.toFixed(2)+'×';
   $('techno-shake-value').textContent=settings.techno_shake.toFixed(2)+'×';
   $('techno-sensitivity-value').textContent=settings.techno_sensitivity.toFixed(2)+'×';
-  $('techno-effect-hint').textContent=({mix:'Ảnh đầy khung và beat ở đáy như mẫu. Chọn kiểu beat và kéo mức rung; 0 là tắt rung.',pulse:'Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.',glitch:'Ảnh tách màu và quét ngang ngắn theo nhịp.',dream:'Ánh sáng nở mềm, chuyển động chậm và êm hơn.',strobe:'Flash ngắn theo kick, tương phản mạnh hơn.',cyber:'Tia sét điện nổ theo kick, khung HUD góc công nghệ, tương phản Neon đôi Hồng & Lam.'})[settings.techno_effect]||'';
+  $('techno-effect-hint').textContent=({aura_wave:'Sóng trắng và đen phủ đáy khung hình, chuyển động theo bass.',mix:'Ảnh đầy khung và beat ở đáy như mẫu. Chọn kiểu beat và kéo mức rung; 0 là tắt rung.',pulse:'Rung nhẹ theo từng nhịp kick; ảnh, chữ và sóng cùng chuyển động.',glitch:'Ảnh tách màu và quét ngang ngắn theo nhịp.',dream:'Ánh sáng nở mềm, chuyển động chậm và êm hơn.',strobe:'Flash ngắn theo kick, tương phản mạnh hơn.',cyber:'Tia sét điện nổ theo kick, khung HUD góc công nghệ, tương phản Neon đôi Hồng & Lam.'})[settings.techno_effect]||'';
   const techno=settings.visualizer_mode!=='phonk',mix=settings.visualizer_mode==='techno_mix';
-  $('techno-effect').hidden=false;
-  document.querySelector('label[for="techno-effect"]').hidden=false;
-  $('techno-text').hidden=mix;
-  document.querySelector('label[for="techno-text"]').hidden=mix;
+  const auraWave = !mix && techno && settings.techno_effect === 'aura_wave';
+  const record = $('visualizer-mode').value==='vizzy';
+  $('vizzy-picker').hidden=!record;
+  $('quick-aura-wave').hidden=record;
+  $('record-fields').hidden=!record;
+
+  $('quick-aura-wave').setAttribute('aria-pressed', String(auraWave));
+  $('wave-strength-controls').hidden = techno && !auraWave;
+  for (const selector of ['label[for="techno-beat-style"]','#techno-beat-style','#techno-beat-style-grid',
+                          '#techno-beat-style-grid + p','label[for="techno-color"]','#techno-controls .color-field']) {
+    document.querySelector(selector).hidden = auraWave || record;
+  }
+  $('techno-effect').querySelector('option[value="aura_wave"]').hidden=mix;
+  $('techno-effect').hidden=record;
+  document.querySelector('label[for="techno-effect"]').hidden=record;
+  $('techno-text').hidden=mix||auraWave||record;
+  document.querySelector('label[for="techno-text"]').hidden=mix||auraWave||record;
   $('techno-beat-style').querySelector('option[value="classic"]').hidden=mix;
   syncBeatStyleGrid(settings.techno_beat_style,settings.techno_color,mix);
   $('intro-animation').closest('label').hidden=techno;
   $('techno-text').disabled=settings.techno_effect==='mix'||settings.techno_beat_style!=='classic';
+  for(const el of document.querySelectorAll('#techno-effect-hint,#techno-controls .field-hint:last-child,#techno-shake,label[for="techno-shake"]'))el.hidden=record;
   $('techno-controls').hidden=!techno;$('phonk-controls').hidden=techno;
   if(technoPreset&&state.currentAudioId===null)technoPreset.reset();
   $('format-size').textContent=settings.render_preset==='draft'?'1280 × 720':'1920 × 1080';
   $('format-fps').textContent=settings.render_preset==='draft'?'24 FPS':'30 FPS';
-  $('render-preset-hint').textContent=settings.render_preset==='draft'?'⚡ Siêu tốc 720p: Tốc độ render đạt 10x – 12x realtime (1 phút video chỉ mất ~5 giây). Giữ nguyên 100% âm thanh chuẩn Studio Stereo 192k và nét căng cho điện thoại/TikTok/Shorts.':settings.render_preset==='balanced'?'Giữ Full HD 1080p 30 fps, ưu tiên chất lượng nén tối đa. Có thể dựng lâu hơn.':'Giữ Full HD 1080p và sóng mượt 30 fps, tốc độ xuất x6 – x8 siêu nhanh. Giữ nguyên 100% âm thanh chuẩn Studio 192k.';
-  if(techno&&settings.techno_effect==='mix'&&settings.render_preset!=='draft')$('render-preset-hint').textContent=settings.render_preset==='balanced'?'Giữ 1080p/30fps, ưu tiên chi tiết và không ép bitrate thấp khi dùng CPU. Giữ 100% chất lượng âm thanh 192k.':'Techno Mix giữ 1080p/30fps, tốc độ xuất x6 – x8 siêu nhanh; dung lượng file tối ưu. Giữ nguyên 100% chất lượng âm thanh Studio 192k.';
-  $('encoder-hint').textContent=settings.encoder==='auto'?'Tự động ưu tiên CPU 12 luồng siêu tốc để đạt x6 – x8; dự phòng GPU. Vẫn giữ Full HD / 30 fps.':settings.encoder==='cpu'?'CPU 12 luồng siêu tốc (đạt x6 – x8 realtime nhanh nhất, khuyên dùng). Giữ Full HD / 30 fps.':settings.encoder==='amd'?'Thử AMD Radeon; nếu encoder gặp lỗi, Aura tự chuyển CPU và giữ Full HD / 30 fps.':settings.encoder==='nvidia'?'Thử NVIDIA; nếu CUDA/NVENC lỗi, Aura tự thử AMD rồi chuyển CPU, vẫn giữ Full HD / 30 fps.':'CPU ổn định và tương thích; độ phân giải và FPS vẫn giữ theo preset.';
+  $('render-preset-hint').textContent=settings.render_preset==='draft'?'720p / 24 fps: giảm thời gian dựng và độ chi tiết hình ảnh. Âm thanh AAC stereo 192 kbps.':settings.render_preset==='balanced'?'Full HD 1080p / 30 fps: ưu tiên chi tiết và hiệu quả nén, có thể dựng lâu hơn.':'Full HD 1080p / 30 fps: ưu tiên tốc độ dựng. Âm thanh AAC stereo 192 kbps.';
+  if(techno&&settings.render_preset!=='draft')$('render-preset-hint').textContent=settings.render_preset==='balanced'?'Techno giữ 1080p/30fps, ưu tiên chi tiết; bitrate video tối đa 12 Mbps.':'Techno giữ 1080p/30fps, nén CPU nhanh hơn; bitrate video tối đa 8 Mbps. Có thể giảm chi tiết khi chuyển động mạnh; chọn Ưu tiên chất lượng nếu cần.';
+  if(techno && settings.techno_effect==='cyber' && settings.render_preset!=='draft'){
+    $('render-preset-hint').textContent=settings.render_preset==='balanced'
+      ? 'Cyber 1080p/30 fps · Ưu tiên chi tiết khi rung mạnh. CPU dùng tối đa 16 Mbps.'
+      : 'Cyber 1080p/30 fps · Cân bằng tốc độ và dung lượng (~4 GB/giờ, tối đa 10 Mbps).';
+  }
+  $('encoder-hint').textContent=settings.encoder==='auto'?'Tự động ưu tiên CPU trên máy có từ 8 luồng; máy ít luồng thử GPU trước. Tốc độ tùy phần cứng và hiệu ứng.':settings.encoder==='cpu'?'Dùng CPU; số luồng tự điều chỉnh theo máy. Độ phân giải và FPS theo chế độ xuất.':'Thử GPU đã chọn; nếu encoder gặp lỗi, ứng dụng thử bộ dựng khác. Độ phân giải và FPS theo chế độ xuất.';
+  if(settings.techno_effect==='phonk-aura' && settings.visualizer_mode==='techno' && settings.render_preset==='fast' && settings.encoder==='cpu'){
+    $('encoder-hint').textContent='CPU mã hóa MP4. Khi cảnh và GPU hỗ trợ, GPU ghép ảnh và sóng để tăng tốc.';
+  }
   $('heading-opacity').setAttribute('aria-valuetext',Math.round(settings.heading_opacity*100)+'% độ rõ chữ AURA');
   document.querySelectorAll('.swatch').forEach(node=>node.classList.toggle('selected',node.dataset.color===settings.color));
   for(const id of ['heading','title','subtitle','title-scale','subtitle-scale','title-position-x','title-position-y','title-offset-y','subtitle-offset-y','heading-opacity','composition-side']) $(id).disabled=imageOnly;
@@ -232,6 +297,14 @@ function syncSettings() {
   $('text-size-hint').textContent=imageOnly?'Chế độ giữ ảnh nguyên bản không thêm chữ mới. Chọn “Giữ ảnh & thêm chữ” để bật lại.':'100% là cỡ mặc định. Thay đổi áp dụng cho cả xem trước và MP4, không đổi độ phân giải hay FPS.';
   const centered=settings.composition_side==='center',subjectSide=settings.composition_side==='left'?'trái':'phải',textSide=settings.composition_side==='right'?'trái':'phải';
   $('mode-hint').textContent=ready?'Dùng nguyên thumbnail tràn khung, không phủ thêm AURA hay tiêu đề. Sóng và thanh thời lượng vẫn hoạt động.':clear?'Giữ thumbnail rõ nét bên trong khung, không crop, làm mờ hay phủ chữ mới. Nền mờ chỉ nằm ngoài khung.':centered?'Giữ toàn bộ thumbnail, đặt nhân vật ở giữa và chữ bên phải. Zoom cận cảnh tắt ở bố cục này.':settings.image_mode==='raw'?`Tách nhân vật cận cảnh bên ${subjectSide}, đặt chữ bên ${textSide}. Lần đầu có thể cần tải model.`:`Giữ ảnh gốc; đặt chữ bên ${textSide} theo bố cục mẫu.`;
+  const auraActive=settings.techno_effect==='phonk-aura'&&settings.visualizer_mode==='techno';
+  $('phonk-aura-controls').hidden=!auraActive;
+  for (const el of document.querySelectorAll('#image-mode,#composition-side,#char-zoom,#mode-hint,label[for="image-mode"],label[for="composition-side"],label[for="char-zoom"]')) el.hidden=auraActive;
+  if(auraActive){
+    $('techno-controls').hidden=true;$('phonk-controls').hidden=true;$('quick-aura-wave').hidden=true;
+    $('format-size').textContent=(settings.phonk_aura.output_height*16/9)+' × '+settings.phonk_aura.output_height;
+    $('format-fps').textContent=settings.phonk_aura.fps+' FPS';
+  }else if(phonkAura.layers || phonkAura.loadingLayers || phonkAura.pending.size){phonkAura.release();}
   state.frameError=false;state.dirty=true;saveProject();queuePreview();updateControls();
 }
 for(const id of Object.values(FIELD_IDS)) $(id).addEventListener($(id).type==='checkbox'||$(id).tagName==='SELECT'?'change':'input',syncSettings);
@@ -239,11 +312,27 @@ $('techno-effect').addEventListener('change',()=>{
   technoPreset.selectEffect($('techno-effect').value);state.frameError=false;state.dirty=true;
 });
 $('visualizer-mode').addEventListener('change',()=>{
-  if($('visualizer-mode').value==='techno_mix'){
+  const nextMode=$('visualizer-mode').value;
+  if(nextMode==='techno_mix'){
+    if(lastVisualizerMode!=='techno_mix'){
+      timelineBeforeMix={bar:$('show-timeline-bar').checked,times:$('show-timeline-times').checked};
+    }
     if($('techno-beat-style').value==='classic')$('techno-beat-style').value='cyber_wave';
-    if(!$('techno-effect').value||$('techno-effect').value==='pulse')$('techno-effect').value='cyber';
+    if(['','pulse','aura_wave','record_label'].includes($('techno-effect').value))$('techno-effect').value='cyber';
     $('show-timeline-times').checked=false;$('show-timeline-bar').checked=false;
-  }else if($('visualizer-mode').value==='techno')$('techno-beat-style').value='classic';
+  }else{
+    if(lastVisualizerMode==='techno_mix'){
+      if(timelineBeforeMix){
+        $('show-timeline-bar').checked=timelineBeforeMix.bar;
+        $('show-timeline-times').checked=timelineBeforeMix.times;
+        timelineBeforeMix=null;
+      }else if(!$('show-timeline-bar').checked&&!$('show-timeline-times').checked){
+        $('show-timeline-bar').checked=true;$('show-timeline-times').checked=true;
+      }
+    }
+    if(nextMode==='techno')$('techno-beat-style').value='classic';
+  }
+  lastVisualizerMode=nextMode;
   syncSettings();
   if(state.base){
     const previous=document.createElement('canvas');previous.width=canvas.width;previous.height=canvas.height;
@@ -253,9 +342,15 @@ $('visualizer-mode').addEventListener('change',()=>{
   state.modeTransitionStart=0;state.previewKey=null;state.dirty=true;
   beatSpectrum.reset();technoPreset.reset();queuePreview(0);
 });
+$('vizzy-effect').addEventListener('change',syncSettings);
+$('quick-aura-wave').addEventListener('click',()=>{
+  $('techno-effect').value='aura_wave';
+  $('visualizer-mode').value='techno';
+  $('visualizer-mode').dispatchEvent(new Event('change', {bubbles:true}));
+});
 $('quick-speed').addEventListener('click',()=>{
   $('encoder').value='auto';$('render-preset').value='fast';syncSettings();
-  toast('Đã chọn chế độ Tối ưu Full HD x6 – x8. Giữ nguyên 100% chất lượng video và âm thanh Studio 192k.');
+  toast('Đã chọn xuất nhanh Full HD 1080p / 30 fps, âm thanh AAC stereo.');
 });
 document.querySelectorAll('.swatch').forEach(node=>node.addEventListener('click',()=>{ $('theme-color').value=node.dataset.color;syncSettings(); }));
 document.querySelectorAll('[data-heading-opacity]').forEach(node=>node.addEventListener('click',()=>{
@@ -275,20 +370,23 @@ async function selectImage(files) {
   if(!/\.(png|jpe?g|webp)$/i.test(file.name)) {toast('Hãy chọn ảnh JPG, PNG hoặc WebP.',true);return;}
   if(file.size>30*1024**2){toast('Ảnh tối đa 30 MB. Hãy chọn ảnh nhỏ hơn.',true);return;}
   const oldUrl=state.image?.localUrl;
-  state.uploads++; state.image={name:file.name,localUrl:URL.createObjectURL(file)};state.base=null;state.previewKey=null;
+  state.uploads++; state.image={name:file.name,localUrl:URL.createObjectURL(file)};state.base=null;state.previewKey=null;state.previewLayoutKey=null;
+  const selected=state.image;
   if(oldUrl) URL.revokeObjectURL(oldUrl);
   $('image-thumb').src=state.image.localUrl; $('image-name').textContent=file.name; $('image-info').textContent='Đang tải ảnh…';
   $('image-selected').hidden=false;$('image-drop').hidden=true;$('image-upload-progress').hidden=false;
   $('image-upload-progress').firstElementChild.style.width='0%';state.dirty=true;updateControls();
   try {
-    const metadata=await uploadFile(file,percent=>{ $('image-upload-progress').firstElementChild.style.width=percent+'%'; });
-    state.image={...metadata,localUrl:state.image.localUrl};
+    const metadata=await uploadFile(file,percent=>{ if(state.image===selected)$('image-upload-progress').firstElementChild.style.width=percent+'%'; });
+    if(state.image!==selected)return;
+    state.image={...metadata,localUrl:selected.localUrl};
     $('image-info').textContent=`${metadata.width} × ${metadata.height} · ${formatBytes(metadata.bytes)}`;
     saveProject();queuePreview(0);
   } catch(error) {
+    if(state.image!==selected)return;
     toast(error.message,true);if(state.image?.localUrl)URL.revokeObjectURL(state.image.localUrl);
     state.image=null;$('image-selected').hidden=true;$('image-drop').hidden=false;state.base=null;
-  } finally {state.uploads--;$('image-upload-progress').hidden=true;updateControls();}
+  } finally {state.uploads--;if(!state.image||state.image.localUrl===selected.localUrl)$('image-upload-progress').hidden=true;updateControls();}
 }
 bindDropZone($('image-drop'),$('image-input'),selectImage);
 $('change-image').addEventListener('click',()=>{if(!state.uploads)$('image-input').click();});
@@ -362,7 +460,7 @@ function updateControls() {
   $('play-button').disabled=!hasAudio;$('seek').disabled=!hasAudio;
   $('total-time').textContent=formatTime(totalDuration());
   const mix=totalDuration();
-  $('export-summary').textContent=state.uploads?'Đang tải và đọc tệp của bạn…':ready?`${readyTracks().length} bài · ${formatTime(mix)} · ${currentSettings().render_preset==='draft'?'720p / 24fps':'1080p / 30fps'}`:!state.image?.id?'Thêm thumbnail và ít nhất một tệp nhạc.':!hasAudio?'Thêm nhạc để tạo sóng và dựng video.':busy?'Video đang được dựng trên máy của bạn.':'Đang kiểm tra bộ dựng video…';
+  $('export-summary').textContent=state.uploads?'Đang tải và đọc tệp của bạn…':ready?`${readyTracks().length} bài · ${formatTime(mix)} · ${$('visualizer-mode').value==='phonk-aura' ? phonkAura.settings.output_height+'p / '+phonkAura.settings.fps+'fps' : currentSettings().render_preset==='draft'?'720p / 24fps':'1080p / 30fps'}`:!state.image?.id?'Thêm thumbnail và ít nhất một tệp nhạc.':!hasAudio?'Thêm nhạc để tạo sóng và dựng video.':busy?'Video đang được dựng trên máy của bạn.':'Đang kiểm tra bộ dựng video…';
   $('preview-placeholder').hidden=Boolean(state.base);
   $('preview-caption').textContent=!state.image?.id?'Chọn ảnh và nhạc để xem trước. Nhấn phát để kiểm tra sóng.':!hasAudio?'Bố cục đang hiển thị. Thêm nhạc để nghe và xem sóng.':currentSettings().shuffle?'Bản xuất sẽ xáo trộn bài. Trình nghe thử phát theo danh sách đang hiển thị.':'Nhấn phát để nghe và xem sóng theo chính audio đã chọn.';
   state.dirty=true;
@@ -373,6 +471,10 @@ const NON_PREVIEW_KEYS = new Set(['techno_beat_style','techno_bounce','techno_se
 function previewLayoutKey(imageId, settings) {
   const filtered = {};
   for (const [k, v] of Object.entries(settings)) { if (!NON_PREVIEW_KEYS.has(k)) filtered[k] = v; }
+  if (filtered.phonk_aura && phonkAura.layerKeys) {
+    const keys = ['background_id','artwork_id',...phonkAura.layerKeys];
+    filtered.phonk_aura = Object.fromEntries(keys.map(key=>[key,settings.phonk_aura[key]]));
+  }
   return JSON.stringify({image_id: imageId, settings: filtered});
 }
 async function updatePreview() {
@@ -381,14 +483,36 @@ async function updatePreview() {
   const payload={image_id:state.image.id,settings:currentSettings()};
   const layoutKey=previewLayoutKey(payload.image_id,payload.settings);
   // If only beat-style/bounce/sensitivity/text changed, the server preview is identical.
-  if(layoutKey===state.previewLayoutKey){state.previewKey=JSON.stringify(payload);return;}
+  if(state.base && layoutKey===state.previewLayoutKey){
+    state.previewKey=JSON.stringify(payload);
+    if(state.modeTransitionWaiting){
+      state.modeTransitionWaiting=false;
+      state.modeTransitionStart=performance.now();
+      state.dirty=true;
+    }
+    return;
+  }
   const key=JSON.stringify(payload);
   if(key===state.previewKey)return;
   previewRunning=true;previewAgain=false;$('preview-loading').hidden=false;
   $('preview-state').lastChild.textContent='ĐANG CẬP NHẬT';
   try {
-    const result=await post('/api/preview',payload);
+    let result;
+    try {
+      result=await post('/api/preview',payload);
+    } catch(error) {
+      const oldEffectSchema=error.status===422 && Array.isArray(error.detail) &&
+        error.detail.some(issue=>issue.loc?.at(-1)==='techno_effect' && issue.type==='literal_error');
+      if(payload.settings.techno_effect!=='aura_wave'||!oldEffectSchema) throw error;
+      // Older running servers can supply the background. The browser draws the wave itself.
+      result=await post('/api/preview',{...payload,settings:{...payload.settings,
+        techno_effect:'pulse',techno_shake:payload.settings.techno_shake*.25}});
+    }
+    if($('visualizer-mode').value==="vizzy" && !result.vizzy_windows){
+      throw new Error("Aura Studio đang chạy bản cũ. Hãy đóng cửa sổ server, mở lại START.cmd rồi tải lại trang.");
+    }
     const image=new Image();image.src=result.image_url;await image.decode();
+    if(result.aura && layoutKey===previewLayoutKey(state.image?.id,currentSettings()))await phonkAura.loadLayers(result.aura);
     let technoLayers=null;
     if(result.techno_layers){
       const rest=new Image(),peak=new Image();rest.src=result.techno_layers.rest_url;peak.src=result.techno_layers.peak_url;
@@ -398,7 +522,15 @@ async function updatePreview() {
     if(result.intro_url){try{cleanCard=new Image();cleanCard.src=result.intro_url;await cleanCard.decode();}catch{cleanCard=null;}}
     const currentLayoutKey=previewLayoutKey(state.image?.id,currentSettings());
     if(layoutKey===currentLayoutKey) {
-      state.base=image;state.cleanCard=cleanCard;state.layout=result.layout;
+      if(state.vizzyVideo){state.vizzyVideo.pause();state.vizzyVideo.removeAttribute("src");state.vizzyVideo.load();}
+      state.vizzyVideo=null;
+      if(result.vizzy_clip){
+        const video=document.createElement("video"),fg=new Image();
+        video.muted=true;video.loop=true;video.preload="auto";video.src=result.vizzy_clip;
+        fg.src=result.image_url+"/vizzy-foreground";
+        state.vizzyVideo=video;state.vizzyForeground=fg;
+      }
+      state.vizzyWindows=result.vizzy_windows;state.vizzy=result.vizzy;state.base=image;state.cleanCard=cleanCard;state.layout=result.layout;
       state.previewKey=JSON.stringify({image_id:state.image?.id,settings:currentSettings()});
       state.previewLayoutKey=layoutKey;
       state.technoLayers=technoLayers;
@@ -425,6 +557,8 @@ function ensureAudioGraph() {
     analyser=audioContext.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;
     frequencies=new Float32Array(analyser.frequencyBinCount);timeSamples=new Float32Array(2048);
     magnitudes=new Float32Array(analyser.frequencyBinCount);beatSpectrum=new AuraSpectrum(audioContext.sampleRate);
+    recordAnalyser=audioContext.createAnalyser();recordAnalyser.fftSize=32768;
+    recordSamples=new Float32Array(recordAnalyser.fftSize);source.connect(recordAnalyser);
     source.connect(analyser);analyser.connect(audioContext.destination);
   }
   if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
@@ -434,12 +568,52 @@ function mixElapsed() {
   if(index<0)return 0;
   return tracks.slice(0,index).reduce((sum,track)=>sum+track.duration,0)+player.currentTime;
 }
+// Read the exporter's 30 Hz envelopes independently of display refresh rate.
+const cyberChunks = new Map();
+function cyberSignal(track, seconds, settings) {
+  if (!track || settings.visualizer_mode!=='techno_mix' || settings.techno_effect!=='cyber' ||
+      !['cyber_wave','veed_formation_thin_aligned','veed_formation_aligned'].includes(settings.techno_beat_style)) return null;
+  const tracks=readyTracks(), pos=tracks.findIndex(item=>item.id===track.id);
+  if(pos<0)return null;
+  const elapsed=tracks.slice(0,pos).reduce((sum,item)=>sum+item.duration,0)+seconds;
+  const duration=tracks.reduce((sum,item)=>sum+item.duration,0);
+  const frame=Math.max(0,Math.min(Math.ceil(duration*30)-1,Math.floor(elapsed*30+1e-7))), chunk=Math.floor(frame/300);
+  const load=index=>{
+    const args={audio_id:tracks[0].id,chunk:index,style:settings.techno_beat_style,
+      bounce:settings.techno_bounce,sensitivity:settings.techno_sensitivity};
+    if(tracks.length>1)args.following_ids=tracks.slice(1).map(item=>item.id);
+    const key=JSON.stringify(args);
+    if(!cyberChunks.has(key)){
+      const entry={};
+      cyberChunks.set(key,entry);
+      if(cyberChunks.size>5)cyberChunks.delete(cyberChunks.keys().next().value);
+      entry.ready=post('/api/cyber/analysis',args).then(data=>{
+        entry.frames=data.frames;state.dirty=true;
+      }).catch(()=>{entry.failed=true;});
+    }
+    return cyberChunks.get(key);
+  };
+  const entry=load(chunk);
+  if(frame%300>=210 && (chunk+1)*10<duration)load(chunk+1);
+  return {ready:entry.ready,values:entry.frames?.[frame%300]};
+}
+let audioSelection = 0;
 async function setAudioSource(track,seconds,play) {
   if(!track)return;
+  const selection = ++audioSelection;
   const changed=state.currentAudioId!==track.id;
   state.currentAudioId=track.id;state.pendingSeek=seconds;
-    if(changed){beatSpectrum.reset();technoPreset.reset();player.src=track.url;player.load();}
+  if(changed){beatSpectrum.reset();technoPreset.reset();player.src=track.url;player.load();}
   else if(player.readyState>=1){player.currentTime=Math.min(seconds,Math.max(0,player.duration-.01));state.pendingSeek=0;}
+  const signal=cyberSignal(track,seconds,currentSettings());
+  if(signal && play){
+    await Promise.race([signal.ready,new Promise(resolve=>setTimeout(resolve,800))]);
+    if(selection!==audioSelection || state.currentAudioId!==track.id)return;
+  }
+  if(currentSettings().techno_effect==='phonk-aura'){
+    await phonkAura.ensureAnalysis(track.id,seconds);
+    if(selection!==audioSelection || state.currentAudioId!==track.id)return;
+  }
   if(play) {
     ensureAudioGraph();
     try {await player.play();} catch(error){toast('Chưa phát được nhạc trong trình duyệt. Bạn vẫn có thể dựng MP4.',true);}
@@ -521,14 +695,99 @@ function drawIntroCard(settings,elapsed,total) {
   if(tp){const x0=L.bar_x,x1=x0+L.bar_w,y=L.bar_y;ctx.globalAlpha=tp;ctx.fillStyle='#fff';ctx.font='700 20px Montserrat,Arial,sans-serif';ctx.textBaseline='bottom';if(settings.show_timeline_times){ctx.textAlign='left';ctx.fillText('00:00',x0,y-7);ctx.textAlign='right';ctx.fillText(formatTime(total,total>=3600),x1,y-7);}ctx.fillStyle='rgba(190,205,200,.88)';roundRect(x0,y,L.bar_w,L.bar_h,L.bar_h/2);ctx.fill();ctx.fillStyle=settings.color;roundRect(x0,y,Math.max(1,L.bar_w*t/Math.max(total,1)),L.bar_h,L.bar_h/2);ctx.fill();ctx.beginPath();ctx.arc(x0+L.bar_w*t/Math.max(total,1),y+L.bar_h/2,7,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
   ctx.restore();
 }
+function drawRecordLabel(settings){
+  const [low,high,bands,segments]=state.vizzy;
+  ctx.drawImage(state.base,0,0,canvas.width,canvas.height);
+  const video=state.vizzyVideo,fg=state.vizzyForeground;
+  if(video?.readyState>=2 && fg?.naturalWidth && Number.isFinite(video.duration)){
+    const target=mixElapsed()%video.duration;
+    if(Math.abs(target-video.currentTime)>.18)video.currentTime=target;
+    if(player.paused)video.pause();else if(video.paused)video.play().catch(()=>{});
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    ctx.drawImage(fg,0,0,canvas.width,canvas.height);
+  }
+  const rate=audioContext?.sampleRate||44100;
+  const windows=state.vizzyWindows||[[172,"gaussian"]];
+  const key=JSON.stringify([rate,low,high,bands,windows]);
+  if(recordKernel?.key!==key){
+    recordKernel={key,banks:windows.map(([ms,taper])=>{
+      const n=Math.floor(Math.round(rate*ms/1000)/8);
+      const window=Array.from({length:n},(_,j)=>{
+        const cosine=Math.cos(2*Math.PI*j/(n-1));
+        if(taper==="hann")return .5-.5*cosine;
+        if(taper==="hamming")return .54-.46*cosine;
+        return Math.exp(-.5*((j-(n-1)/2)/(n/6))**2);
+      });
+      const norm=2/window.reduce((a,b)=>a+b,0);
+      return {pcm:new Float32Array(n),filters:Array.from({length:bands},(_,i)=>{
+        const re=new Float32Array(n),im=new Float32Array(n);
+        const step=2*Math.PI*(low+(high-low)*i/(bands-1))*8/rate;
+        for(let j=0;j<n;j++){re[j]=norm*window[j]*Math.cos(step*j);im[j]=norm*window[j]*Math.sin(step*j);}
+        return {re,im};
+      })};
+    })};
+  }
+  const active=recordAnalyser&&!player.paused;
+  if(active)recordAnalyser.getFloatTimeDomainData(recordSamples);
+  const spectra=recordKernel.banks.map(({pcm,filters})=>{
+    pcm.fill(0);
+    if(active){
+      const start=recordSamples.length-pcm.length*8;
+      for(let j=0;j<pcm.length;j++)for(let k=0;k<8;k++)pcm[j]+=(recordSamples[start+j*8+k]||0)/8;
+    }
+    return filters.map(({re,im})=>{
+      let a=0,b=0;for(let j=0;j<pcm.length;j++){a+=pcm[j]*re[j];b+=pcm[j]*im[j];}
+      return Math.hypot(a,b);
+    });
+  });
+  ctx.save();ctx.scale(canvas.width/1920,canvas.height/1080);
+  const kick=.2*Math.max(...spectra[0]);
+  for(const [index,[x0,y0,x1,y1,dx,dy,thickness,color]] of segments.entries()){
+    const levels=spectra[Math.min(index,spectra.length-1)];
+    ctx.fillStyle=color;
+    const effect=settings.techno_effect;
+    if(effect==="aria_edge"){
+      ctx.fillStyle="rgba(0,0,0,"+(.50*Math.exp(-12*settings.techno_bounce*Math.sqrt(kick)))+")";
+      ctx.fillRect(0,92,1920,899);
+      continue;
+    }
+    if(["neon_drink","anime_dubstep","phonk-aura"].includes(effect)){
+      ctx.beginPath();
+      for(let i=0;i<bands;i++){
+        const u=i/(bands-1);
+        const h=245*(1-Math.exp(-3.8*settings.techno_bounce*Math.sqrt(settings.techno_sensitivity*levels[i])));
+        const x=x0+(x1-x0)*u,y=y0+dy*h*Math.sin(Math.PI*u);
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.closePath();ctx.fill();
+      continue;
+    }
+    levels.forEach((amp,i)=>{
+      if(effect==="white_visualizer" && i%4 || effect==="syrex" && i%2)return;
+      const h=245*(1-Math.exp(-3.8*settings.techno_bounce*Math.sqrt(settings.techno_sensitivity*(amp+kick))));
+      const u=i/(bands-1),x=x0+(x1-x0)*u,y=y0+(y1-y0)*u,r=thickness/2;
+      ctx.beginPath();ctx.roundRect(Math.min(x,x+dx*h)-r,Math.min(y,y+dy*h)-r,
+        thickness+Math.abs(dx*h),thickness+Math.abs(dy*h),effect==="record_label"?r:0);ctx.fill();
+    });
+  }
+  ctx.restore();
+}
 function drawFrame() {
   if(state.modeTransitionWaiting&&state.modeTransitionFrom){ctx.drawImage(state.modeTransitionFrom,0,0,canvas.width,canvas.height);return;}
   if(!state.base){ctx.fillStyle='#090e0c';ctx.fillRect(0,0,1920,1080);return;}
   const L=state.layout, settings=currentSettings(), color=settings.color,
     total=totalDuration(), elapsed=Math.min(mixElapsed(),total),ratio=total?Math.min(1,elapsed/total):0;
+  if(settings.visualizer_mode==='techno'&&settings.techno_effect==='phonk-aura'){
+    const track=readyTracks().find(item=>item.id===state.currentAudioId);
+    phonkAura.draw(ctx,phonkAura.signal(track?.id,player.currentTime||0,track?.duration||0),mixElapsed(),!player.paused);
+    drawModeTransition();return;
+  }
+  if(settings.visualizer_mode==='techno'&&$('visualizer-mode').value==='vizzy'&&state.vizzy){
+    drawRecordLabel(settings);drawModeTransition();return;
+  }
   if(settings.visualizer_mode!=='phonk') {
     let analysis=null;
-    if(settings.techno_effect==='mix'||settings.techno_beat_style!=='classic'||settings.visualizer_mode==='techno_mix'){
+    if(settings.techno_effect==='aura_wave'||settings.techno_effect==='mix'||settings.techno_beat_style!=='classic'||settings.visualizer_mode==='techno_mix'){
       if(analyser&&!player.paused){
         analyser.getFloatTimeDomainData(timeSamples);
         analysis=AuraSpectrum.analyzePCM(timeSamples,audioContext?.sampleRate||44100);
@@ -536,9 +795,10 @@ function drawFrame() {
     }
     if(analyser&&!player.paused){analyser.smoothingTimeConstant=0;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
+    const cyberFrame=settings.techno_effect==='cyber' ? cyberSignal(readyTracks().find(t=>t.id===state.currentAudioId),player.currentTime,settings)?.values : null;
     technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
       effect:settings.techno_effect,mode:settings.visualizer_mode,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
-      sensitivity:settings.techno_sensitivity,analysis,elapsed,fps:30,layers:state.technoLayers,live:!player.paused});
+      strength:settings.wave_strength,sensitivity:settings.techno_sensitivity,analysis,cyberFrame,elapsed:cyberFrame?Math.floor(elapsed*30+1e-7)/30:elapsed,fps:30,layers:state.technoLayers,live:!cyberFrame&&!player.paused});
     drawTimeline(L,settings,elapsed,total);
     drawModeTransition();
     return;
@@ -573,7 +833,7 @@ function drawFrame() {
 }
 let lastFrame=0;
 function animate(now) {
-  if(now-lastFrame>32&&!state.frameError&&(state.dirty||!player.paused||beatSpectrum.values.some(v=>v>.0005)||(technoPreset.hasActiveTail?technoPreset.hasActiveTail():(technoPreset.kickPulse>.0005||technoPreset.bottomBars.some(v=>v>.0005)||technoPreset.smoothedBars.some(v=>v>.0005)))||state.modeTransitionFrom)) {
+  if(now-lastFrame>($('visualizer-mode').value==='phonk-aura'?15:32)&&!state.frameError&&(state.dirty||!player.paused||beatSpectrum.values.some(v=>v>.0005)||(technoPreset.hasActiveTail?technoPreset.hasActiveTail():(technoPreset.kickPulse>.0005||technoPreset.bottomBars.some(v=>v>.0005)||technoPreset.smoothedBars.some(v=>v>.0005)))||state.modeTransitionFrom)) {
     try{drawFrame();state.dirty=false;}
     catch(error){state.frameError=true;state.dirty=false;console.error('Aura preview frame failed:',error);}
     lastFrame=now;
@@ -715,6 +975,7 @@ document.querySelectorAll('[data-close]').forEach(node=>node.addEventListener('c
 document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}}));
 
 async function restoreAssets(saved) {
+  restoringProject=true;
   player.pause();state.currentAudioId=null;state.base=null;state.previewKey=null;state.image=null;state.audio=[];
   state.modeTransitionFrom=null;state.modeTransitionWaiting=false;state.modeTransitionStart=0;
   applySettings({...DEFAULTS,...saved.settings});
@@ -727,7 +988,7 @@ async function restoreAssets(saved) {
   $('image-selected').hidden=!state.image;$('image-drop').hidden=Boolean(state.image);
   if(state.image){$('image-thumb').src=state.image.url;$('image-name').textContent=state.image.name;$('image-info').textContent=`${state.image.width} × ${state.image.height} · ${formatBytes(state.image.bytes)}`;}
   if(results.some(result=>result.status==='rejected'))toast('Một số tệp cũ không còn tồn tại. Bạn có thể chọn lại.',true);
-  renderTracks();updateControls();queuePreview(0);saveProject();
+  restoringProject=false;renderTracks();updateControls();queuePreview(0);saveProject();
 }
 $('reset-button').addEventListener('click',()=>{
   if(state.activeJob&&!TERMINAL.has(state.activeJob.status))return;
@@ -811,6 +1072,13 @@ $('cleanup-resources').addEventListener('click',async()=>{
 });
 
 async function init() {
+  try{
+    await phonkAura.init($('phonk-aura-controls'),syncSettings,()=>{state.dirty=true;},async(file,progress)=>{
+      state.uploads++;updateControls();
+      try{return await uploadFile(file,progress);}finally{state.uploads--;updateControls();}
+    },message=>toast(message,true));
+  }catch(error){$('system-message').textContent=error.message;$('system-message').hidden=false;}
+
   let saved;try{saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');}catch(_){}
   // Upgrade former defaults once; retain the user's explicitly adjusted values.
   if(saved&&saved.heading_version!==6) {
@@ -823,7 +1091,26 @@ async function init() {
     const health=await api('/api/health');state.ready=health.ready;
     if(!health.ready){$('system-message').textContent='Bộ dựng video chưa sẵn sàng. Hãy mở ứng dụng bằng start-web.cmd. '+(health.error||'');$('system-message').hidden=false;}
     if(saved){await restoreAssets(saved);if(saved.job_id){try{state.activeJob=await api('/api/jobs/'+saved.job_id);showJob(state.activeJob);saveProject();if(!TERMINAL.has(state.activeJob.status))pollJob(saved.job_id);}catch(_){}}}
-    else{applySettings(DEFAULTS);renderTracks();updateControls();}
+    else{applySettings(DEFAULTS);renderTracks();updateControls();restoringProject=false;}
+    const url=new URL(location.href);
+    if(url.searchParams.get('preset')==='phonk-aura' && phonkAura.defaults.version===2){
+      if(url.searchParams.get('tuning')==='recommended'){
+        const current=phonkAura.value();
+        const tuned={...phonkAura.defaults};
+        for(const key of Object.keys(current)){
+          if(key.endsWith('_id') || key==='text' || key.startsWith('text_') || key==='fps' || key==='output_height') tuned[key]=current[key];
+        }
+        phonkAura.set(tuned);
+        url.searchParams.delete('tuning');
+        toast('Đã áp dụng mức chỉnh hình và nhạc khuyên dùng.');
+      }
+      const picker=$('visualizer-mode');
+      picker.value='phonk-aura';
+      picker.dispatchEvent(new Event('change',{bubbles:true}));
+      picker.focus();
+      url.searchParams.delete('preset');
+      history.replaceState(history.state,'',url);
+    }
     refreshHistoryCount();
   }catch(error){$('system-message').textContent='Không kết nối được với Aura Studio. Mở start-web.cmd rồi tải lại trang.';$('system-message').hidden=false;}
 }

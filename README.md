@@ -22,6 +22,37 @@ Trong **Thiết lập video → Chỉnh thanh thời gian**, bạn có thể đ�
 
 Trong bản portable đã giải nén, đóng app rồi nhấp đúp **ZIP_LAI.cmd**. ZIP mới được tạo ngay bên ngoài thư mục `AuraStudio`, giữ đủ runtime/model/FFmpeg và tự bỏ qua ảnh, nhạc, video, lịch sử cá nhân. Xem `CACH_ZIP_LAI.txt` để biết cách thao tác thủ công bằng Windows. Khi nén thủ công, phải nén **cả thư mục AuraStudio**, gồm `.runtime` và `.tools`, để người nhận giải nén rồi bấm START là chạy.
 
+### Hard Techno Cyber · 14/12/2026
+
+Chọn **Techno Mix → Hard Techno Cyber → Tối ưu 1080p/30 fps → CPU**. Máy có từ 8 luồng chọn **Tự động** cũng dùng CPU. Với Cyber Dual Wave, VEED Formation Thin Aligned và Formation Aligned, ứng dụng ghép trực tiếp từng khung YUV vào bộ mã hóa khi có PyAV và thư viện AVX2. Cần tắt thanh thời gian để dùng đường dựng này. Các máy khác vẫn dựng bằng FFmpeg. Số đo bản 26/11 bên dưới là lịch sử của bản cũ.
+
+Tín hiệu preview lấy theo đoạn 10 giây, có 5 giây phân tích trước mốc tua. Trong lúc chưa có dữ liệu, preview dùng Web Audio. Với ba kiểu sóng trên, preview tính nhịp liên tục theo thứ tự playlist, kể cả khi chuyển bài giữa hai khung hình. Thời lượng khai báo của nhạc nén có thể lệch số mẫu giải mã thực tế. Cyber 1080p dùng giới hạn VBV CPU 10 Mbps ở Tối ưu (CRF 23, bật CABAC/deblock/8x8dct, bframes=0 để tăng tốc) và 16 Mbps ở Ưu tiên chất lượng (CRF 20) để giữ chi tiết mà dung lượng gọn (~3,6–4,5 GB/giờ). Kiểu **VEED · Formation Thin Aligned** giữ khung HUD góc và bỏ hai tia điện giật ở góc trên. Dung lượng thực phụ thuộc vào chuyển động. H.264 4:2:0 vẫn nén mất dữ liệu.
+
+Khi xuất nguyên bài M4A chỉ chứa một luồng AAC-LC stereo 44,1 hoặc 48 kHz bắt đầu từ giây 0, đường dựng CPU trực tiếp giữ nguyên gói âm thanh. Khi cắt bản thử, ghép nhiều bài hoặc nguồn không phù hợp, ứng dụng mã hóa AAC stereo 44,1 kHz ở 192 kbps. MP4 có bảng chỉ mục ở đầu để xem và tua ngay khi mở.
+
+Bản chạy cục bộ đã cài PyAV. Khi dựng lại từ mã nguồn trên Windows x64, dùng Python 3.11 cùng kiến trúc với Python nhúng và Zig có trong PATH, chạy ở gốc dự án khi chưa xuất video.
+
+```powershell
+python -m pip install --only-binary=:all: --target .runtime/python/Lib/site-packages av==18.1.1
+zig cc -O3 -march=x86_64_v3 -shared cyber_mix.c -o .runtime/cyber_mix_v3.dll
+```
+
+Kiểm tra bằng `tests/test_cyber_parity.py` với FFmpeg, FFprobe, Node, Playwright và biến `E2E_CHROMIUM_PATH` trỏ đến Chrome. Bài kiểm thử chạy server riêng, tự đóng, tải MP4 qua API và so Canvas cùng ảnh, nhạc, FPS và timestamp.
+
+### Techno Mix: xuất nhanh hơn (26/11/2026)
+
+**Cyber + VEED Formation Thin Aligned / Formation Aligned:** có tối ưu riêng bằng bảng màu không mất dữ liệu và chỉ truyền vùng chứa cột sóng. Giữ nguyên khung vẽ, màu/alpha, độ rung và beat. Tốc độ 7,5× trong bài đo Mirror bên dưới không đại diện cho mọi kiểu hiệu ứng: Cyber trước đây truyền RGBA toàn màn hình, nặng hơn nhiều. Thử A/B 30 giây bằng ảnh/nhạc/cấu hình thực tế Cyber + Thin Aligned cho thời gian trung bình **10,27 → 6,88 giây (giảm 33%)**. Phép đo chạy trong khi một video khác vẫn đang dựng, nên không dùng các tốc độ tuyệt đối đó để hứa 6–9×. Clip đối chiếu lossless 90 khung hình giống từng pixel. Tối ưu áp dụng cho job mới; không sửa hoặc khởi động lại job đang chạy.
+
+Lượt tối ưu tiếp theo thu gọn phần trong suốt của sóng **bars / blocks / wave / mirror** trước khi truyền sang FFmpeg: vùng sóng 1080p giảm từ 298 xuống 144 hàng pixel (khoảng 52% dữ liệu sóng), không giảm độ phân giải video, FPS, độ cao sóng hay lực rung. Công thức beat và cấu hình nén giữ nguyên. Các kiểu VEED/cyber giữ vùng vẽ riêng để không cắt hiệu ứng.
+
+Đã thử một job **Techno Mix 2 phút qua API web**: hoàn tất trong **16,0 giây (~7,5× thời gian thực)**, gồm chuẩn bị và dựng sau khi upload. Cấu hình thử: Full HD nhanh, Tự động → CPU, mirror, rung 0.8, lực beat 1.7, độ nhạy 1.6, màu hồng, thanh thời gian rộng 82% / lệch -15. MP4 đủ 3.600 khung hình ở 1080p/30fps, có AAC stereo; các giá trị tùy chỉnh được giữ lại và tải theo byte-range hoạt động. Đây là ảnh/âm thanh thử tổng hợp, không cam kết mọi video đều đạt 6–9×. Bằng chứng: `.validation/api-long-round2/results.json`.
+
+Chọn **Tốc độ xuất video → Tối ưu · Full HD 1080p / 30 fps** và **Bộ dựng video → CPU** hoặc **Tự động**. Bộ nén CPU của chế độ Techno dùng `ultrafast` thay cho `superfast`, giữ nguyên độ phân giải, FPS, phân tích beat và hiệu ứng. AAC stereo vẫn ở 192 kbps; bitrate video giữ giới hạn VBV 8 Mbps. Nén nhanh có thể giảm chi tiết khi chuyển động mạnh; chọn **Ưu tiên chất lượng** để dùng cấu hình nén kỹ hơn.
+
+Đo cùng clip thử 24 giây, Techno Mix / mirror, độ rung 0.8, CPU, không thanh thời gian: trung bình hai lượt **7.676 → 4.494 giây**, giảm khoảng **41%** thời gian dựng. File **25.58 → 26.04 MB**, tăng khoảng **1.8%**. Đây là phép đo clip ngắn trên máy hiện tại, chưa phải kết quả cho video dài hoặc mọi kiểu sóng. Log nằm trong `.validation/encode-20261126/`.
+
+Thay đổi giúp video được tạo xong sớm hơn; tốc độ sao chép MP4 về máy còn phụ thuộc dung lượng file và ổ đĩa. Tải lại trang để nhận mô tả mới; các job mới dùng worker mới, job đang chạy giữ cấu hình cũ. Nếu cần nhanh hơn nữa, chọn **Nhanh nhất · HD 720p / 24 fps**, chấp nhận giảm độ chi tiết và độ mượt.
+
 ### Xuất video nhanh hơn — bản Speed v6
 
 Tối ưu bổ sung: cộng dồn năng lượng FFT thay cho 48 phép tổng riêng mỗi khung hình, tái sử dụng tọa độ sóng và ghép độ sáng neon bằng Pillow thay cho mảng ảnh trung gian. Không giảm độ phân giải, FPS hoặc bỏ hiệu ứng; kiểm thử đối chiếu lớp sóng cho kết quả giống từng pixel. Đo cùng clip 30 giây, Full HD Nhanh, CPU, trung vị 3 lần trên máy này: **2,393 → 2,165 giây** (giảm khoảng **9,5%**); dung lượng MP4 giữ nguyên **13.337.279 byte**. Đây là phép đo clip ngắn, không phải cam kết cho video dài hoặc máy khác. Các lượt dựng mới trên web tự dùng mã tối ưu vì mỗi lượt khởi chạy worker riêng; lượt đang chạy không thay đổi.

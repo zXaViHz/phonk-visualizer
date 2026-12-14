@@ -237,7 +237,7 @@
     };
     const cfg = cfgMap[norm];
     const count = cfg.count;
-    const bars = computeBarAmplitudes(
+    const bars = frameState.cyberBars || computeBarAmplitudes(
       core,
       values48,
       count,

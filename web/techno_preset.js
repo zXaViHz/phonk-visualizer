@@ -23,6 +23,7 @@ class TechnoVisualizerPreset {
     this.lastBeatTime = -1000;
     this.mixSpectrum = null;
     this.currentEffect = null;
+    this.auraEnergy = new Float64Array(3);
     this.smoothedBars = new Float32Array(28);
     this.bottomBars = new Float32Array(32);
     this.veedBuffers = this.createVeedBuffers();
@@ -41,6 +42,8 @@ class TechnoVisualizerPreset {
   }
 
   hasActiveTail() {
+    if(this.usingCyberFrame)return false;
+    if (this.currentEffect === "aura_wave" && this.auraEnergy.some(v => v > .0005)) return true;
     if (this.kickPulse > 0.0005) return true;
     for (let i = 0; i < this.bottomBars.length; i++) if (this.bottomBars[i] > 0.0005) return true;
     for (let i = 0; i < this.smoothedBars.length; i++) if (this.smoothedBars[i] > 0.0005) return true;
@@ -65,6 +68,7 @@ class TechnoVisualizerPreset {
   }
 
   reset() {
+    this.auraEnergy.fill(0);
     this.kickPulse=0;this.prevKickEnergy=0;this.lastBeatTime=-1000;this.currentEffect=null;this.smoothedBars.fill(0);this.bottomBars.fill(0);this.veedBuffers=this.createVeedBuffers();this.veedBars=this.veedBuffers.smoothed;this.frameCount=0;this.lastBeatStyle=null;this.kickAverage=0;this.lastRenderTime=null;this.kickHistory=[];this.lastAnchorElapsed=null;this.lastAnchorPerf=null;this.mixSpectrum?.reset();
   }
 
@@ -91,15 +95,51 @@ class TechnoVisualizerPreset {
     return Math.sqrt(sum / n);
   }
 
+  drawAuraWave(ctx,width,height,analysis,dt,t,sensitivity,strength) {
+    const bands=[[20,95],[95,200],[1200,6500]];
+    bands.forEach(([low,high],i)=>{
+      let power=0;
+      if(analysis){
+        const hz=analysis.sampleRate/2048;
+        for(let k=Math.ceil(low/hz);k<Math.ceil(high/hz);k++) power+=(analysis.magnitudes[k]||0)**2;
+      }
+      const target=Math.min(1,3*sensitivity*Math.sqrt(power));
+      this.auraEnergy[i]+=(target-this.auraEnergy[i])*(1-(target > this.auraEnergy[i] ? .6 : .79)**(30*dt));
+    });
+    const [sub,punch,high]=this.auraEnergy, phase=.035*Math.sin(t*1.65);
+    const base=Math.max(4,height*.006);
+    for(const front of [false,true]){
+      ctx.fillStyle=front?'#ffffff':'#050508';
+      ctx.beginPath();
+      ctx.moveTo(0,height);
+      for(let i=0;i<480;i++){
+        const u=i/479, amp=height*.20*strength/(1.25*(1+.16*punch))*Math.sin(Math.PI*u)**.82;
+        const macro=front
+          ? .28+.72*Math.exp(-(((u-.45-phase)/.19)**2))+.065*Math.cos(4.2*Math.PI*u+t*.6)
+          : .22+.80*Math.exp(-(((u-.74-phase)/.15)**2))+.72*Math.exp(-(((u-.23+phase)/.12)**2));
+        const kick=front?.20*Math.max(0,Math.cos(4.8*Math.PI*u-.5)):.24*Math.max(0,Math.sin(5.2*Math.PI*u+.8));
+        const ripple=front?high*.045*Math.sin(22*Math.PI*u+t*9):0;
+        const h=Math.min(height*.44+2,Math.max(1,base*(front ? .75 : 1)+amp*(sub*macro+punch*kick+ripple)));
+        ctx.lineTo(u*width,height-h);
+      }
+      ctx.lineTo(width,height);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   selectEffect(effect) {
-    if(effect!==this.currentEffect)this.currentEffect=effect;
+    if(effect!==this.currentEffect){
+      this.auraEnergy.fill(0);
+      this.currentEffect=effect;
+    }
   }
 
   render(ctx,canvas,freqData,bgMedia,options={}) {
     const width=canvas.width,height=canvas.height,text=(options.text||'TECHNO MIX').trim().toUpperCase();
     const accent=options.accent||'#39FF14';
     const effect=options.effect||'pulse';
-    const profile=({pulse:{shake:1,zoom:.09,flash:.18,ghost:.08},glitch:{shake:1.35,zoom:.075,flash:.12,ghost:.2},dream:{shake:.45,zoom:.045,flash:.08,ghost:.1},strobe:{shake:.85,zoom:.085,flash:.55,ghost:.04},cyber:{shake:1.25,zoom:.095,flash:.32,ghost:.15}})[effect]||{shake:1,zoom:.09,flash:.18,ghost:.08};
+    const profile=({aura_wave:{shake:.3,zoom:.025,flash:.02,ghost:0},pulse:{shake:1,zoom:.09,flash:.18,ghost:.08},glitch:{shake:1.35,zoom:.075,flash:.12,ghost:.2},dream:{shake:.45,zoom:.045,flash:.08,ghost:.1},strobe:{shake:.85,zoom:.085,flash:.55,ghost:.04},cyber:{shake:1.25,zoom:.095,flash:.32,ghost:.15}})[effect]||{shake:1,zoom:.09,flash:.18,ghost:.08};
     const channels=accent.match(/[\da-f]{2}/gi)?.map(value=>parseInt(value,16))||[57,255,20];
     const tint=(amount)=>`rgb(${channels.map(value=>Math.round(value+(255-value)*amount)).join(',')})`;
     const bounce=Math.max(.5,Math.min(2,Number(options.bounceIntensity)||1));
@@ -150,13 +190,15 @@ class TechnoVisualizerPreset {
     }
     this.kickAverage+=(kickEnergy-this.kickAverage)*(1-Math.exp(-dt/.35));
     this.prevKickEnergy=kickEnergy;
+    this.usingCyberFrame=Boolean(options.cyberFrame);
+    if(options.cyberFrame)this.kickPulse=options.cyberFrame[0];
     const shake=Math.max(0,Number(options.shakeIntensity??.65));
     const motion=this.kickPulse*shake*profile.shake;
     const mix=effect==='mix'||options.mode==='techno_mix';
     const beatStyle=options.beatStyle||'classic';
     const bottomBeat=mix||beatStyle!=='classic';
     let bandValues=null;
-    if(bottomBeat&&options.analysis){
+    if(effect!=='aura_wave'&&bottomBeat&&options.analysis){
       if(!this.mixSpectrum)this.mixSpectrum=new AuraSpectrum(options.analysis.sampleRate,fps,false);
       this.mixSpectrum.fps=fps;
       bandValues=this.mixSpectrum.update(options.analysis.magnitudes,options.analysis.rms,1);
@@ -168,8 +210,10 @@ class TechnoVisualizerPreset {
       // scaling filters. No extra CSS saturation, tilt or unrelated clock.
       ctx.drawImage(options.layers.rest,0,0,width,height);
       const peak=options.layers.peak,seconds=mediaSeconds,offset=options.layers.shake_px;
-      const x=Math.max(0,Math.min(peak.width-width,Math.trunc((peak.width-width)/2+offset*Math.sin(seconds*37))));
-      const y=Math.max(0,Math.min(peak.height-height,Math.trunc((peak.height-height)/2+offset*Math.sin(seconds*43))));
+      // FFmpeg rounds the crop then aligns it to the YUV420 chroma grid.
+      const crop=value=>effect==='cyber' ? (Math.round(value)&~1) : Math.trunc(value);
+      const x=Math.max(0,Math.min(peak.width-width,crop((peak.width-width)/2+offset*Math.sin(seconds*37))));
+      const y=Math.max(0,Math.min(peak.height-height,crop((peak.height-height)/2+offset*Math.sin(seconds*43))));
       ctx.save();ctx.globalAlpha=Math.round(this.kickPulse*255)/255;
       ctx.drawImage(peak,x,y,width,height,0,0,width,height);ctx.restore();
     }else if(bgMedia){
@@ -191,6 +235,12 @@ class TechnoVisualizerPreset {
       }
     }else{ctx.fillStyle='#050a05';ctx.fillRect(0,0,width,height);}
 
+    if(effect==='aura_wave' && !mix){
+      this.drawAuraWave(ctx,width,height,options.analysis,options.live===false&&!options.analysis?1/fps:dt,
+                        mediaSeconds,sensitivity,options.strength??1.25);
+      ctx.restore();
+      return;
+    }
     if(bottomBeat){
       const core=getVeedCore();
       const rawStyle=beatStyle==='classic'?'blocks':beatStyle;
@@ -209,6 +259,7 @@ class TechnoVisualizerPreset {
         const palette=core.deriveVeedPalette(accent);
         const frameState={
           values48,
+          cyberBars:options.cyberFrame?.slice(1),
           kickPulse:this.kickPulse,
           rms,
           bounce,
@@ -235,12 +286,12 @@ class TechnoVisualizerPreset {
           core.renderVeedStyle(ctx,style,frameState);
         }
         ctx.restore();
-        if(effect==='cyber')this.drawCyberHud(ctx,width,height,this.kickPulse,now);
+        if(effect==='cyber')this.drawCyberHud(ctx,width,height,this.kickPulse,now,style!=='veed_formation_thin_aligned');
         ctx.restore();
         return;
       }
       this.lastBeatStyle=style;
-      this.drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt,bandValues,bounce,fps);
+      this.drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt,bandValues,bounce,fps,options.cyberFrame);
       if(effect==='cyber')this.drawCyberHud(ctx,width,height,this.kickPulse,now);
       ctx.restore();return;
     }
@@ -291,7 +342,7 @@ class TechnoVisualizerPreset {
     ctx.restore();ctx.restore();
   }
 
-  drawCyberHud(ctx, width, height, pulse, now) {
+  drawCyberHud(ctx, width, height, pulse, now, lightning = true) {
     const s = Math.min(width / 1920, height / 1080);
     const wLine = Math.max(1, Math.round(2 * s));
     const wBold = Math.max(2, Math.round(3 * s));
@@ -375,8 +426,8 @@ class TechnoVisualizerPreset {
     ctx.moveTo(mx - sz, my + sz); ctx.lineTo(mx + sz, my - sz);
     ctx.stroke();
 
-    if (pulse > 0.06) {
-      const step = Math.floor(now / 70);
+    if (lightning && pulse > 0.06) {
+      const step = Math.floor(now / 70 + 1e-7);
       const rand = (seed) => {
         let x = Math.sin(seed) * 10000;
         return x - Math.floor(x);
@@ -420,13 +471,14 @@ class TechnoVisualizerPreset {
     ctx.restore();
   }
 
-  drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt=1/30,bandValues=null,bounce=1,fps=30) {
+  drawBottomBeat(ctx,width,height,freqData,style,accent,sensitivity,dt=1/30,bandValues=null,bounce=1,fps=30,cyberFrame=null) {
     const isMirror=style==='mirror';
     const resScale=height<=120?1:height/1080;
     const count=64,step=width/count,maxHeight=height*(height<=120?.25:.10),base=height-(height<=120?3:Math.max(2,Math.round(3*resScale)));
     const amplitudes=[];
     const BAND_INDICES=[2,2,3,4,5,6,7,8,9,10,12,13,14,16,17,19,20,22,24,25,27,29,30,32,34,36,37,39,41,43,45,47];
     for(let i=0;i<32;i++){
+      if(cyberFrame){this.bottomBars[i]=cyberFrame[i+1];amplitudes.push(this.bottomBars[i]);continue;}
       const bin=2+Math.round(Math.pow(i/31,1.35)*Math.max(1,(freqData?.length||2)-3));
       const raw=bandValues?Math.min(1,bandValues[BAND_INDICES[i]]*sensitivity):Math.min(1,Math.max(0,((freqData?.[bin]||0)/255-.25)/.75)*sensitivity);
       const perceptual=Math.pow(Math.max(0,Math.min(1,raw)),isMirror?1.12:0.95);
@@ -465,7 +517,7 @@ class TechnoVisualizerPreset {
         const p4 = i + 2 < 32 ? b[i + 2] : b[31];
         smoothP[i] = p0 * 0.06 + p1 * 0.24 + p2 * 0.40 + p3 * 0.24 + p4 * 0.06;
       }
-      const frameIdx = this.frameCount;
+      const frameIdx = Math.floor(this.lastRenderTime * fps / 1000 + 1e-7);
       const drift = Math.sin(frameIdx * (2 * Math.PI / (fps * 2.5))) * 0.08;
       const smoothC = new Float32Array(32);
       for (let i = 0; i < 32; i++) {

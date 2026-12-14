@@ -266,7 +266,7 @@ async function runLivePlayback(browser, task) {
         let availableOptions = [];
         let usedCardClick = false;
         if (mode !== 'phonk') {
-          if (effect && mode !== 'techno_mix') {
+          if (effect && (mode !== 'techno_mix' || effect === 'cyber')) {
             setVal('techno-effect', effect, 'change');
           }
           const sel = document.getElementById('techno-beat-style');
@@ -474,7 +474,7 @@ async function runDeterministicBatch(browser, url, tasks) {
       const evalResult = await page.evaluate(
         async (t) => {
           const mode = t.visualizerMode || 'techno_mix';
-          const effect = mode === 'techno_mix' ? 'mix' : (t.effect || 'pulse');
+          const effect = mode === 'techno_mix' ? (t.effect === 'cyber' ? 'cyber' : 'mix') : (t.effect || 'pulse');
           const settings = {
             visualizer_mode: mode,
             techno_beat_style: t.style || 'bars',
@@ -563,7 +563,7 @@ async function runDeterministicBatch(browser, url, tasks) {
             preset.render(ctx, canvas, freqData, layers.rest, {
               text: t.text || 'TECHNO MIX',
               accent: settings.techno_color,
-              effect,
+              effect, mode, cyberFrame: t.cyberFrames?.[frameIdx],
               beatStyle: settings.techno_beat_style,
               bounceIntensity: settings.techno_bounce,
               shakeIntensity: settings.techno_shake,
