@@ -11,9 +11,9 @@
   <script src="/static/veed_styles_core.js?v=5" defer></script>
   <script src="/static/veed_bars_styles.js?v=3" defer></script>
   <script src="/static/veed_wave_styles.js?v=1" defer></script>
-  <script src="/static/techno_preset.js?v=15" defer></script>
-  <script src="/static/phonk_aura.js?v=9" defer></script>
-  <script src="/static/app.js?v=46" defer></script>
+  <script src="/static/techno_preset.js?v=17" defer></script>
+  <script src="/static/phonk_aura.js?v=10" defer></script>
+  <script src="/static/app.js?v=50" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -144,7 +144,7 @@
           <label class="field-label" for="video-name">Tên video khi tải về</label><input id="video-name" type="text" value="Aura Mix" maxlength="100" autocomplete="off">
           <div class="format-summary"><span id="format-size">1920 × 1080</span><span id="format-fps">30 FPS</span><span>MP4</span></div>
           <label class="field-label" for="render-preset">Tốc độ xuất video</label>
-          <select id="render-preset"><option value="fast">Tối ưu · Full HD 1080p / 30 fps</option><option value="draft">⚡ Nhanh nhất · HD 720p / 24 fps</option><option value="balanced">Ưu tiên chất lượng cao nhất · 1080p / 30 fps</option></select>
+          <select id="render-preset"><option value="fast">Tối ưu · Full HD 1080p / 30 fps</option><option value="neon24" hidden>Neon nhanh · Full HD 1080p / 24 fps</option><option value="draft">⚡ Nhanh nhất · HD 720p / 24 fps</option><option value="balanced">Ưu tiên chất lượng cao nhất · 1080p / 30 fps</option></select>
           <p id="render-preset-hint" class="field-hint">Full HD 1080p / 30 fps: ưu tiên tốc độ dựng. Âm thanh AAC stereo 192 kbps.</p>
           <label class="field-label" for="encoder">Bộ dựng video</label>
           <select id="encoder"><option value="auto">Tự động · chọn bộ dựng tương thích</option><option value="cpu">CPU · ưu tiên tốc độ</option><option value="amd">GPU AMD · Radeon</option><option value="nvidia">GPU NVIDIA · GeForce</option></select>
@@ -169,7 +169,7 @@
           <div class="preview-heading"><h2 id="preview-heading">Xem trước video</h2><span id="preview-state" class="preview-state"><span class="status-dot"></span>XEM TRƯỚC</span></div>
           <div class="preview-stage"><canvas id="preview-canvas" width="1920" height="1080" aria-label="Xem trước bố cục video"></canvas><div id="preview-placeholder" class="preview-placeholder"><span class="placeholder-icon"><svg><use href="#i-image"/></svg></span><h3>Chưa có ảnh xem trước</h3><p>Thêm một ảnh thumbnail để bắt đầu.</p></div><div id="preview-loading" class="preview-loading" hidden><span class="spinner"></span><span>Đang cập nhật bố cục…</span></div></div>
           <div class="preview-controls"><button id="play-button" class="play-button" disabled aria-label="Phát nhạc xem sóng"><svg><use href="#i-play"/></svg></button><span id="play-time" class="time-display">00:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Tua nhạc" disabled><span id="total-time" class="time-display muted">00:00</span><span class="sound-label"><svg><use href="#i-headphones"/></svg>Sóng theo nhạc thật</span></div>
-          <div class="preview-caption"><span class="status-dot"></span><span id="preview-caption">Chọn ảnh và nhạc để xem trước. Nhấn phát để kiểm tra sóng.</span></div>
+          <div class="preview-caption"><span class="status-dot"></span><span id="preview-caption">Chọn ảnh và nhạc để xem trước. Nhấn phát để kiểm tra sóng.</span><button type="button" class="button button-small button-ghost" id="retry-preview" hidden>Thử lại bố cục</button></div>
         </section>
 
         <section class="playlist-panel panel" aria-labelledby="playlist-heading">

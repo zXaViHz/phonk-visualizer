@@ -1,4 +1,4 @@
-"""Optional direct YUV compositor for the 1080p30 Cyber CPU preset."""
+"""Optional direct YUV compositor for the 1080p Cyber CPU presets."""
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from contextlib import contextmanager
@@ -34,7 +34,7 @@ def yuv(rgb):
     ]) + [16, 128, 128]), 0, 255).astype(np.uint8)
 
 
-def prepare(work, base, ffmpeg, shake, maxrate, buffer, crf, thin_aligned=False, x264_params=None):
+def prepare(work, base, ffmpeg, shake, maxrate, buffer, crf, thin_aligned=False, x264_params=None, fps=30, effect="cyber"):
     dll = ROOT / ".runtime/cyber_mix_v3.dll"
     if not dll.exists():
         dll = ROOT / ".runtime/cyber_mix_v2.dll"
@@ -49,7 +49,7 @@ def prepare(work, base, ffmpeg, shake, maxrate, buffer, crf, thin_aligned=False,
     ptr, num = ctypes.c_void_p, ctypes.c_int
     lib.compose.argtypes = [ptr,num,ptr,ptr,num,num,ptr,ptr,num,ptr,ptr,num]
     lib.compose.restype = None
-    rest, peak, offset = techno_background(1920, 1080, "cyber", shake)
+    rest, peak, offset = techno_background(1920, 1080, effect, shake)
     pw, ph = map(int, peak.split("=")[1].split(":")[:2])
     graph = (f"format=yuv420p,setsar=1,split[r][p];[r]{rest},format=rgb24,format=yuv420p[rout];"
              f"[p]{peak},format=rgb24,format=yuv420p[pout]")
@@ -97,11 +97,12 @@ def prepare(work, base, ffmpeg, shake, maxrate, buffer, crf, thin_aligned=False,
             if not np.isfinite(slot_wave).all() or slot_wave.min() < 4:
                 raise ValueError("Invalid Cyber wave")
         rgba = np.frombuffer(rgba_bytes, np.uint8).reshape(256, 4)
-        slot_colors[:, :11, 0] = yuv(rgba[:11, 2::-1]).T
-        slot_colors[:, :11, 1] = rgba[:11, 3]
+        count = 11 if curves is not None else 16
+        slot_colors[:, :count, 0] = yuv(rgba[:count, 2::-1]).T
+        slot_colors[:, :count, 1] = rgba[:count, 3]
         frame = frame_pool[slot]
         frame.pts = index
-        dx, dy = [min(size, max(0, round(size/2 + offset*math.sin(index/30*rate)))) & ~1
+        dx, dy = [min(size, max(0, round(size/2 + offset*math.sin(index/fps*rate)))) & ~1
                   for size, rate in ((pw-1920, 37), (ph-1080, 43))]
         a, b = still.ctypes.data, zoom.ctypes.data
         pulse_byte = round(pulse * 255)
@@ -121,10 +122,10 @@ def prepare(work, base, ffmpeg, shake, maxrate, buffer, crf, thin_aligned=False,
         # Timestamp packets before forwarding to FFmpeg, so the audio encoder
         # can keep up and progress remains accurate on multi-hour mixes.
         with av.open(pipe, "w", format="mpegts", options={"mpegts_copyts":"1"}) as container:
-            stream = container.add_stream("libx264", rate=30)
+            stream = container.add_stream("libx264", rate=fps)
             codec = stream.codec_context
             codec.width, codec.height, codec.pix_fmt = 1920, 1080, "yuv420p"
-            codec.time_base, codec.framerate = Fraction(1,30), Fraction(30,1)
+            codec.time_base, codec.framerate = Fraction(1,fps), Fraction(fps,1)
             # Leave 2 logical threads for Python FFT/Pillow drawing, AVX2 compose,
             # and FFmpeg muxing so libx264 threads are not preempted mid-macroblock.
             codec.thread_count = min(16, max(4, (os.cpu_count() or 4) - 2))

@@ -91,6 +91,32 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(self.delete('upload', self.image).status_code, 404)
         self.assertEqual(len(self.client.get('/api/resources').json()['resources']), 1)
 
+    def test_cleanup_uses_one_inventory_and_skips_duplicate_work(self):
+        for _ in range(30):
+            path = self.store.previews / uuid.uuid4().hex
+            path.mkdir()
+            (path / 'layer.png').write_bytes(b'fixture')
+        with patch.object(self.resources, 'inventory', wraps=self.resources.inventory) as inventory:
+            result = self.resources.delete_all()
+        inventory.assert_called_once()
+        self.assertEqual(result['deleted'], 35)
+        self.assertEqual(result['job_ids'], [self.job])
+        self.assertEqual(self.resources.inventory(), [])
+
+    def test_cleanup_keeps_running_job_and_inputs(self):
+        self.status('running')
+        response = self.client.post('/api/resources/cleanup?confirm=true')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['deleted'], 0)
+        self.assertTrue((self.path / 'work/audio.flac').is_file())
+        self.assertTrue(self.store.upload_path(self.audio).is_file())
+
+    def test_busy_preview_can_retry(self):
+        with self.manager.lock:
+            response = self.client.post('/api/preview', json={'image_id': self.image})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(self.client.get('/api/jobs').status_code, 200)
+
     def test_corrupt_job_fails_closed(self):
         (self.path / 'state.json').write_text('broken', encoding='utf-8')
         self.assertEqual(self.delete('upload', self.audio).status_code, 409)

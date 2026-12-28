@@ -211,7 +211,7 @@ class TechnoVisualizerPreset {
       ctx.drawImage(options.layers.rest,0,0,width,height);
       const peak=options.layers.peak,seconds=mediaSeconds,offset=options.layers.shake_px;
       // FFmpeg rounds the crop then aligns it to the YUV420 chroma grid.
-      const crop=value=>effect==='cyber' ? (Math.round(value)&~1) : Math.trunc(value);
+      const crop=value=>effect==='cyber' || options.cyberFrame ? (Math.round(value)&~1) : Math.trunc(value);
       const x=Math.max(0,Math.min(peak.width-width,crop((peak.width-width)/2+offset*Math.sin(seconds*37))));
       const y=Math.max(0,Math.min(peak.height-height,crop((peak.height-height)/2+offset*Math.sin(seconds*43))));
       ctx.save();ctx.globalAlpha=Math.round(this.kickPulse*255)/255;
@@ -297,9 +297,14 @@ class TechnoVisualizerPreset {
     }
     ctx.save();
     for(let i=0;i<this.particles.length;i++){
-      const p=this.particles[i];
-      const speed=1+this.kickPulse*3.5;p.y-=p.speedY*speed;p.x+=p.speedX*speed;
-      if(p.y<-.05)p.y=1.05;if(p.x<-.05)p.x=1.05;if(p.x>1.05)p.x=-.05;
+      const p=options.cyberFrame?this.createParticle(i):this.particles[i];
+      if(options.cyberFrame){
+        const wrap=v=>((v+.05)%1.1+1.1)%1.1-.05;
+        p.x=wrap(p.x+p.speedX*frameIndex*30/fps);p.y=wrap(p.y-p.speedY*frameIndex*30/fps);
+      }else{
+        const speed=1+this.kickPulse*3.5;p.y-=p.speedY*speed;p.x+=p.speedX*speed;
+        if(p.y<-.05)p.y=1.05;if(p.x<-.05)p.x=1.05;if(p.x>1.05)p.x=-.05;
+      }
       ctx.beginPath();ctx.arc(p.x*width,p.y*height,p.radius*(1+this.kickPulse*.3),0,Math.PI*2);
       ctx.fillStyle=effect==='cyber'?(i%2===0?'#FF007F':'#00E5FF'):accent;ctx.globalAlpha=Math.min(.9,p.alpha*(.7+this.kickPulse*.5));ctx.shadowColor=effect==='cyber'?'#00E5FF':accent;ctx.shadowBlur=12;ctx.fill();
     }
@@ -327,7 +332,8 @@ class TechnoVisualizerPreset {
       const bin=2+Math.round(Math.pow((27-i)/27,1.7)*Math.max(1,(freqData?.length||2)-3));
       const raw=Math.min(1,(freqData?.[bin]||0)/255*sensitivity*1.4);
       this.smoothedBars[i]=this.smoothedBars[i]*.56+raw*.44;
-      const extent=Math.min(maxHeight,Math.pow(this.smoothedBars[i],.88)*(1+this.kickPulse*.24)*maxHeight);
+      const extent=options.cyberFrame ? options.cyberFrame[i+1]*maxHeight :
+        Math.min(maxHeight,Math.pow(this.smoothedBars[i],.88)*(1+this.kickPulse*.24)*maxHeight);
       for(const mirror of [i,55-i]){
         const x=-spectrumWidth/2+mirror*step;
         drawBar(x,topY,extent,-1);

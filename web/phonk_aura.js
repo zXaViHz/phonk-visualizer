@@ -72,13 +72,51 @@ class PhonkAuraEditor {
     ribbon.id = 'aura-powerful-mix';ribbon.setAttribute('aria-label','Powerful Mix · Sóng đôi');
     ribbon.innerHTML = '<i class="layout-sample tide-sample" aria-hidden="true"></i><strong>Powerful Mix</strong><small>Sóng đôi chân khung</small>';
     ribbon.addEventListener('click', () => {
-      this.set({...this.settings,ribbon_wave:true,enabled:true,background_enabled:true,
-        background_x:.5,background_y:.5,background_scale:1,brightness:.92,contrast:1.05,saturation:1,blur:0,
-        scale:1,opacity:1,artwork_enabled:false,spectrum_enabled:true,spectrum_y:1,spectrum_x:.5,
-        spectrum_width:1,spectrum_height:.11,spectrum_min:2,spectrum_opacity:1,
-        spectrum_color:'#FFFFFF',spectrum_color_end:'#E8BC69',spectrum_glow:0,
-        attack:.012,release:.14,peak_decay:.045,gain:1,sensitivity:1,
-        motion_enabled:true,motion_intensity:1,background_pulse:.06,background_shake:.005});
+      const current = this.value();
+      this.set({
+        ...this.defaults,
+        background_id: current.background_id,
+        artwork_id: current.artwork_id,
+        output_height: current.output_height,
+        fps: current.fps,
+        text: current.text,
+        ribbon_wave: true,
+        enabled: true,
+        background_enabled: true,
+        background_x: 0.5,
+        background_y: 0.5,
+        background_scale: 1,
+        brightness: 0.92,
+        contrast: 1.05,
+        saturation: 1,
+        blur: 0,
+        vignette: 0.42,
+        scale: 1,
+        opacity: 1,
+        artwork_enabled: false,
+        spectrum_enabled: true,
+        spectrum_y: 1,
+        spectrum_x: 0.5,
+        spectrum_width: 1,
+        spectrum_height: 0.11,
+        spectrum_min: 2,
+        spectrum_opacity: 1,
+        spectrum_color: '#FFFFFF',
+        spectrum_color_end: '#E8BC69',
+        spectrum_glow: 10,
+        bottom_mist: 0.55,
+        overlay_particles: 0.75,
+        edge_aura: 0.35,
+        attack: 0.012,
+        release: 0.14,
+        peak_decay: 0.045,
+        gain: 1,
+        sensitivity: 1,
+        motion_enabled: true,
+        motion_intensity: 1,
+        background_pulse: 0.035,
+        background_shake: 0.0015,
+      });
       const mode = document.getElementById('visualizer-mode');
       mode.value = 'phonk-aura';
       mode.dispatchEvent(new Event('change',{bubbles:true}));
@@ -142,7 +180,12 @@ class PhonkAuraEditor {
       } else if (field.type === 'boolean') input.type = 'checkbox';
       else if (field.type === 'number' || field.type === 'integer') {
         input.type = 'range'; input.min = field.minimum;input.max = field.maximum;
-        input.step = field.type === 'integer' ? 1 : field.maximum > 100 ? 1 : field.maximum > 10 ? .5 : field.maximum < .1 ? .001 : .005;
+        input.step = field.type === 'integer' ? 1
+          : field.maximum > 100 ? 1
+          : field.maximum > 10 ? .5
+          : field.maximum <= .05 ? .0005
+          : field.maximum < .1 ? .001
+          : .005;
       } else {input.type = key.includes('color') ? 'color' : 'text';if (field.maxLength) input.maxLength = field.maxLength;}
       const output = document.createElement('output');output.htmlFor = input.id;
       input.addEventListener(input.type === 'range' || input.type === 'text' ? 'input' : 'change', () => {
@@ -152,7 +195,7 @@ class PhonkAuraEditor {
       });
       this.inputs.set(key,{input,output});row.append(label,output,input);groups.get(field.group).append(row);
     }
-    for (const key of ['Sóng','Âm thanh','Chuyển động','Nền','Bìa','Chữ','Tổng thể','Xuất video']) {
+    for (const key of ['Sóng','Lớp phủ','Âm thanh','Chuyển động','Nền','Bìa','Chữ','Tổng thể','Xuất video']) {
       if (groups.has(key)) panel.append(groups.get(key));
     }
     const presets = document.createElement('div');presets.className = 'aura-presets';
@@ -286,6 +329,24 @@ class PhonkAuraEditor {
     return data.frames[index].map((value,i)=>value*(1-fraction)+next[i]*fraction);
   }
 
+  static parseHex(hex) {
+    const h = typeof hex === 'string' && hex.length >= 7 ? hex.slice(1) : 'FFFFFF';
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+
+  static hash01(i, salt) {
+    const v = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  overlayDrive(signal) {
+    const s = this.settings;
+    if (!s.motion_enabled) return 0;
+    const bass = signal.length ? (signal[signal.length - 1] || 0) : 0;
+    const hit = signal.length > 1 ? Math.min(1, 2 * Math.max(0, ...signal.slice(0, -1))) : 0;
+    return Math.min(1, 0.60 * bass + 0.40 * hit) * Math.min(1.5, Math.max(0, s.motion_intensity));
+  }
+
   static contour(values, count=512) {
     return Array.from({length:count},(_,i)=>{
       const position = i*(values.length-1)/(count-1),index = Math.floor(position),f = position-index;
@@ -338,25 +399,98 @@ class PhonkAuraEditor {
         ctx.fillStyle = gradient;ctx.fillRect(-1,-1,2,2);ctx.restore();
       }
     } else if(layers.video) layers.video.pause();
+    const needsOverlay = s.edge_aura > 0 || s.bottom_mist > 0 || s.overlay_particles > 0;
+    const energy = needsOverlay ? this.overlayDrive(signal) : 0;
+    const rgbEnd = needsOverlay ? PhonkAuraEditor.parseHex(s.spectrum_color_end) : null;
+    const rgbMain = (s.bottom_mist > 0 || s.overlay_particles > 0) ? PhonkAuraEditor.parseHex(s.spectrum_color) : null;
+    if (s.edge_aura > 0) {
+      const [er, eg, eb] = rgbEnd;
+      const alphaPeak = Math.min(0.55, s.edge_aura * (0.14 + 0.86 * energy) * 0.42);
+      if (alphaPeak > 0) {
+        ctx.save();
+        ctx.translate(960, 540);
+        ctx.scale(960, 540);
+        const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        gradient.addColorStop(0, `rgba(${er},${eg},${eb},0)`);
+        gradient.addColorStop(0.55, `rgba(${er},${eg},${eb},0)`);
+        for (let i = 1; i <= 16; i++) {
+          const t = i / 16;
+          gradient.addColorStop(0.55 + 0.45 * t, `rgba(${er},${eg},${eb},${alphaPeak * (t ** 1.8)})`);
+        }
+        ctx.fillStyle = gradient;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+      }
+    }
+    if (s.bottom_mist > 0) {
+      const [er, eg, eb] = rgbEnd;
+      const [sr, sg, sb] = rgbMain;
+      const mr = Math.round(0.75 * er + 0.25 * sr);
+      const mg = Math.round(0.75 * eg + 0.25 * sg);
+      const mb = Math.round(0.75 * eb + 0.25 * sb);
+      const mistPeak = Math.min(0.85, s.bottom_mist * (0.42 + 0.58 * energy) * 0.62);
+      if (mistPeak > 0) {
+        const linear = ctx.createLinearGradient(0, 626, 0, 1080);
+        for (let i = 0; i <= 16; i++) {
+          const u = i / 16;
+          linear.addColorStop(u, `rgba(${mr},${mg},${mb},${mistPeak * 0.55 * (u ** 2.2)})`);
+        }
+        ctx.fillStyle = linear;
+        ctx.fillRect(0, 626, 1920, 454);
+        ctx.save();
+        ctx.translate(960, 1080);
+        ctx.scale(1920 * 0.72, 1080 * 0.34);
+        const radial = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16;
+          radial.addColorStop(t, `rgba(${mr},${mg},${mb},${mistPeak * 0.55 * ((1 - t) ** 2.0)})`);
+        }
+        ctx.fillStyle = radial;
+        ctx.fillRect(-1, -1, 2, 1);
+        ctx.restore();
+      }
+    }
     if (s.spectrum_enabled && s.ribbon_wave) {
       const base = 1080*s.spectrum_y, left = 1920*(s.spectrum_x-s.spectrum_width/2);
       const width = 1920*s.spectrum_width, bass = signal[signal.length-1] || 0;
       const hit = Math.min(1,2*Math.max(0,...signal.slice(0,-1)));
-      ctx.save();
-      for(let i=0;i<2;i++){
-        ctx.fillStyle = i ? s.spectrum_color : s.spectrum_color_end;
-        ctx.globalAlpha = s.spectrum_opacity*(i ? .94 : .78);
-        ctx.beginPath();ctx.moveTo(left,base);
-        for(let point=0;point<=256;point++){
-          const x = point/256;
-          const phase = 2*Math.PI*((1.55+.35*i)*x+seconds*(i ? .17 : -.12)+.27*i);
-          const crest = (.5+.5*Math.sin(phase+.55*Math.sin(2*Math.PI*x+seconds*.5)))**1.6;
-          const amplitude = (.06+.40*bass+.54*hit)*(1-.13*i);
-          ctx.lineTo(left+x*width,base-s.spectrum_min-1080*s.spectrum_height*amplitude*crest);
+      const drawRibbons = (rctx, yOffset) => {
+        rctx.save();
+        for(let i=0;i<2;i++){
+          rctx.fillStyle = i ? s.spectrum_color : s.spectrum_color_end;
+          rctx.globalAlpha = s.spectrum_opacity*(i ? .94 : .78);
+          rctx.beginPath();rctx.moveTo(left,base-yOffset);
+          for(let point=0;point<=256;point++){
+            const x = point/256;
+            const phase = 2*Math.PI*((1.55+.35*i)*x+seconds*(i ? .17 : -.12)+.27*i);
+            const crest = (.5+.5*Math.sin(phase+.55*Math.sin(2*Math.PI*x+seconds*.5)))**1.6;
+            const amplitude = (.06+.40*bass+.54*hit)*(1-.13*i);
+            rctx.lineTo(left+x*width,base-yOffset-s.spectrum_min-1080*s.spectrum_height*amplitude*crest);
+          }
+          rctx.lineTo(left+width,base-yOffset);rctx.closePath();rctx.fill();
         }
-        ctx.lineTo(left+width,base);ctx.closePath();ctx.fill();
+        rctx.restore();
+      };
+      if (s.spectrum_glow > 0) {
+        const padding = Math.ceil(s.spectrum_glow * 4 + 4);
+        const ribbonTop = Math.floor(base - 1080 * s.spectrum_height - s.spectrum_min) - 1;
+        const ribbonBottom = Math.ceil(base) + 1;
+        const top = Math.max(0, ribbonTop - padding);
+        const bottom = Math.min(1080, ribbonBottom + padding);
+        if (bottom > top) {
+          if (this.wave.width !== 1920) this.wave.width = 1920;
+          if (this.wave.height !== bottom - top) this.wave.height = bottom - top;
+          const wctx = this.wave.getContext('2d');
+          wctx.clearRect(0, 0, this.wave.width, this.wave.height);
+          drawRibbons(wctx, top);
+          ctx.filter = 'blur(' + s.spectrum_glow + 'px)';
+          ctx.drawImage(this.wave, 0, top);
+          ctx.filter = 'none';
+          ctx.drawImage(this.wave, 0, top);
+        }
+      } else {
+        drawRibbons(ctx, 0);
       }
-      ctx.restore();
     } else if (s.spectrum_enabled) {
       let values = signal.slice(0,-1);
       if (s.spectrum_mirror) values = [...values.slice().reverse(),...values];
@@ -383,6 +517,61 @@ class PhonkAuraEditor {
       const pulse = s.motion_enabled ? signal[signal.length-1]*s.motion_intensity*s.artwork_pulse : 0;
       const zoom = Math.round((1+pulse)*1000)/1000,width = layers.artwork.width*zoom,height = layers.artwork.height*zoom;
       ctx.globalAlpha = s.artwork_opacity;ctx.drawImage(layers.artwork,Math.round(1920*s.artwork_x-width/2),Math.round(1080*s.artwork_y-height/2),Math.round(width),Math.round(height));ctx.globalAlpha = 1;
+    }
+    if (s.overlay_particles > 0) {
+      const [er, eg, eb] = rgbEnd;
+      const [sr, sg, sb] = rgbMain;
+      ctx.save();
+      for (let i = 0; i < 42; i++) {
+        const h0 = PhonkAuraEditor.hash01(i, 1.0);
+        const h1 = PhonkAuraEditor.hash01(i, 2.0);
+        const h2 = PhonkAuraEditor.hash01(i, 3.0);
+        const h3 = PhonkAuraEditor.hash01(i, 4.0);
+        const vy = 32.0 + 58.0 * h2;
+        const vx = 10.0 + 18.0 * (h3 - 0.35);
+        const py = 1120.0 - (((h1 * 1160.0 + vy * seconds) % 1160.0 + 1160.0) % 1160.0);
+        const sway = 18.0 * (0.4 + 0.6 * h2) * Math.sin(seconds * (0.7 + 0.6 * h3) + h0 * 6.283185307179586);
+        const px = (((h0 * 2000.0 + vx * seconds + sway) % 2000.0 + 2000.0) % 2000.0) - 40.0;
+        const edgeFade = Math.min(1.0, Math.max(0.0, (py + 20.0) / 160.0)) * Math.min(1.0, Math.max(0.0, (1100.0 - py) / 120.0));
+        const twinkle = 0.65 + 0.35 * Math.sin(seconds * (1.8 + 2.2 * h3) + i * 1.7);
+        const alpha = Math.min(0.90, s.overlay_particles * (0.18 + 0.42 * h2) * twinkle * (0.75 + 0.55 * energy) * edgeFade);
+        if (alpha <= 0.005) continue;
+        const mixT = 0.20 + 0.55 * h2;
+        const pr = Math.round((1 - mixT) * er + mixT * sr);
+        const pg = Math.round((1 - mixT) * eg + mixT * sg);
+        const pb = Math.round((1 - mixT) * eb + mixT * sb);
+        if (i % 4 === 0) {
+          const length = (18.0 + 28.0 * h2) * (1.0 + 0.35 * energy);
+          const thickness = 1.4 + 1.4 * h2;
+          const angle = Math.atan2(-vy, vx);
+          const dx = Math.cos(angle) * length * 0.5;
+          const dy = Math.sin(angle) * length * 0.5;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = `rgba(${pr},${pg},${pb},${alpha * 0.20})`;
+          ctx.lineWidth = thickness * 2.6;
+          ctx.beginPath();
+          ctx.moveTo(px - dx, py - dy);
+          ctx.lineTo(px + dx, py + dy);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(${pr},${pg},${pb},${alpha * 0.78})`;
+          ctx.lineWidth = thickness;
+          ctx.beginPath();
+          ctx.moveTo(px - dx, py - dy);
+          ctx.lineTo(px + dx, py + dy);
+          ctx.stroke();
+        } else {
+          const radius = (1.6 + 3.2 * (h2 ** 1.3)) * (1.0 + 0.25 * energy);
+          ctx.fillStyle = `rgba(${pr},${pg},${pb},${alpha * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(px, py, radius * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(${pr},${pg},${pb},${alpha * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
     if(s.text_enabled) ctx.drawImage(layers.text,0,0);
     const width = target.canvas.width*s.scale,height = target.canvas.height*s.scale;

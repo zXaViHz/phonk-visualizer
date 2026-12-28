@@ -28,7 +28,7 @@ FFT_SIZE = 2048
 # Zero padding samples the short Hann spectrum more densely without adding latency.
 FFT_BINS = 4096
 ANALYSIS_REVISION = 6
-REVISION = 4
+REVISION = 5
 ANALYSIS_CACHE_ID = hashlib.sha256(b"phonk-aura-analysis").hexdigest()[:32]
 _cache_lock = threading.Lock()
 
@@ -219,6 +219,26 @@ def _round_half_up(value):
     return math.floor(value + 0.5)
 
 
+def _parse_hex(color):
+    value = color.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def _hash01(index, salt):
+    v = math.sin((index + 1) * 12.9898 + salt * 78.233) * 43758.5453
+    return v - math.floor(v)
+
+
+def overlay_drive(signal, s):
+    if not s["motion_enabled"] or signal is None or len(signal) == 0:
+        return 0.0
+    bass = float(signal[-1])
+    bands = signal[:-1]
+    hit = min(1.0, 2.0 * max(0.0, float(np.max(bands)))) if len(bands) else 0.0
+    intensity = min(1.5, max(0.0, float(s["motion_intensity"])))
+    return min(1.0, 0.60 * bass + 0.40 * hit) * intensity
+
+
 def background_motion(signal, seconds, s):
     if not s["motion_enabled"] or (not s["background_pulse"] and not s["background_shake"]):
         return 1.0, 0.0, 0.0
@@ -251,6 +271,31 @@ class AuraRenderer:
             xx = np.arange(width,dtype=np.float32)[None,:]
             radius = np.clip(((xx-width/2)/(width/2))**2+((yy-height/2)/(height/2))**2,0,1)
             self.vignette = Image.fromarray((radius*self.s["vignette"]*255).astype("uint8"))
+        self._edge_falloff = None
+        if self.s["edge_aura"] > 0:
+            yy_e = np.arange(height, dtype=np.float32)[:, None]
+            xx_e = np.arange(width, dtype=np.float32)[None, :]
+            r_e = np.clip(np.hypot((xx_e - width / 2.0) / (width / 2.0), (yy_e - height / 2.0) / (height / 2.0)), 0.0, 1.0)
+            t_e = np.clip((r_e - 0.55) / 0.45, 0.0, 1.0)
+            self._edge_falloff = (t_e ** 1.8).astype(np.float32)
+        self._mist_top_y = round(0.58 * height)
+        self._mist_linear = None
+        self._mist_radial_top = height
+        self._mist_radial = None
+        if self.s["bottom_mist"] > 0:
+            mist_h = height - self._mist_top_y
+            if mist_h > 0:
+                u_m = np.arange(mist_h, dtype=np.float32)[:, None] / float(mist_h)
+                self._mist_linear = (0.55 * (u_m ** 2.2)).astype(np.float32)
+            rx = 0.72 * width
+            ry = 0.34 * height
+            self._mist_radial_top = max(0, math.floor(height - ry))
+            radial_h = height - self._mist_radial_top
+            if radial_h > 0:
+                yy_m = np.arange(self._mist_radial_top, height, dtype=np.float32)[:, None]
+                xx_m = np.arange(width, dtype=np.float32)[None, :]
+                r_m = np.clip(np.hypot((xx_m - width / 2.0) / rx, (yy_m - height) / ry), 0.0, 1.0)
+                self._mist_radial = (0.55 * ((1.0 - r_m) ** 2.0)).astype(np.float32)
         self.art_cache = OrderedDict()
         self.art_cache_bytes = 0
         self.text_box = self.text.getbbox() if self.text is not None else None
@@ -362,10 +407,50 @@ class AuraRenderer:
             canvas = self._background(self.bg_source, signal, seconds)
         else:
             canvas = self.still.copy()
+        need_overlay = s["edge_aura"] > 0 or s["bottom_mist"] > 0 or s["overlay_particles"] > 0
+        energy = overlay_drive(signal, s) if need_overlay else 0.0
+        rgb_main = _parse_hex(s["spectrum_color"]) if need_overlay or (s["spectrum_enabled"] and s["ribbon_wave"] and s["spectrum_glow"] > 0) else None
+        rgb_end = _parse_hex(s["spectrum_color_end"]) if need_overlay or (s["spectrum_enabled"] and s["ribbon_wave"] and s["spectrum_glow"] > 0) else None
+        if s["edge_aura"] > 0 and self._edge_falloff is not None:
+            alpha_peak = min(0.55, s["edge_aura"] * (0.14 + 0.86 * energy) * 0.42)
+            edge_mask = Image.fromarray(np.rint(self._edge_falloff * (alpha_peak * 255.0)).astype("uint8"), "L")
+            canvas.paste(rgb_end, (0, 0), edge_mask)
+        if s["bottom_mist"] > 0:
+            mist_rgb = tuple(round(0.75 * e + 0.25 * m) for e, m in zip(rgb_end, rgb_main))
+            mist_peak = min(0.85, s["bottom_mist"] * (0.42 + 0.58 * energy) * 0.62)
+            if self._mist_linear is not None:
+                linear_arr = np.broadcast_to(
+                    np.rint(self._mist_linear * (mist_peak * 255.0)).astype("uint8"),
+                    (self.height - self._mist_top_y, self.width),
+                )
+                canvas.paste(mist_rgb, (0, self._mist_top_y), Image.fromarray(linear_arr, "L"))
+            if self._mist_radial is not None:
+                radial_mask = Image.fromarray(np.rint(self._mist_radial * (mist_peak * 255.0)).astype("uint8"), "L")
+                canvas.paste(mist_rgb, (0, self._mist_radial_top), radial_mask)
         if s["spectrum_enabled"] and s["ribbon_wave"]:
-            layers = self.ribbon_masks(signal,seconds)
-            for (top,mask),color in zip(layers,(s["spectrum_color_end"],s["spectrum_color"])):
-                canvas.paste(color,(0,top,self.width,top+mask.height),mask)
+            layers = self.ribbon_masks(signal, seconds)
+            if s["spectrum_glow"] > 0 and layers:
+                ribbon_top = min(m_top for m_top, _ in layers)
+                ribbon_bottom = max(m_top + m.height for m_top, m in layers)
+                padding = math.ceil(s["spectrum_glow"] * self.scale * 4 + 4)
+                top = max(0, ribbon_top - padding)
+                bottom = min(self.height, ribbon_bottom + padding)
+                if bottom > top:
+                    wave_layer = Image.new("RGBA", (self.width, bottom - top), (0, 0, 0, 0))
+                    for (m_top, m), rgb in zip(layers, (rgb_end, rgb_main)):
+                        layer = Image.new("RGBA", (self.width, m.height), (*rgb, 0))
+                        layer.putalpha(m)
+                        wave_layer.alpha_composite(layer, (0, m_top - top))
+                    glow_layer = wave_layer.convert("RGBa").filter(
+                        ImageFilter.GaussianBlur(s["spectrum_glow"] * self.scale)
+                    ).convert("RGBA")
+                    patch = canvas.crop((0, top, self.width, bottom)).convert("RGBA")
+                    patch.alpha_composite(glow_layer)
+                    patch.alpha_composite(wave_layer)
+                    canvas.paste(patch.convert("RGB"), (0, top))
+            else:
+                for (top, mask), color in zip(layers, (s["spectrum_color_end"], s["spectrum_color"])):
+                    canvas.paste(color, (0, top, self.width, top + mask.height), mask)
         elif s["spectrum_enabled"]:
             top, mask = self.wave_mask(signal)
             if mask is not None:
@@ -404,6 +489,56 @@ class AuraRenderer:
             bounds, tile, mask, _ = self.art_cache[size]
             if tile:
                 canvas.paste(tile,(x+bounds[0],y+bounds[1]),mask)
+        if s["overlay_particles"] > 0:
+            p_layer = Image.new("RGBA", self.size, (0, 0, 0, 0))
+            draw = ImageDraw.Draw(p_layer, "RGBA")
+            for i in range(42):
+                h0 = _hash01(i, 1.0)
+                h1 = _hash01(i, 2.0)
+                h2 = _hash01(i, 3.0)
+                h3 = _hash01(i, 4.0)
+                vy = 32.0 + 58.0 * h2
+                vx = 10.0 + 18.0 * (h3 - 0.35)
+                py = 1120.0 - (((h1 * 1160.0 + vy * seconds) % 1160.0 + 1160.0) % 1160.0)
+                sway = 18.0 * (0.4 + 0.6 * h2) * math.sin(seconds * (0.7 + 0.6 * h3) + h0 * 6.283185307179586)
+                px = (((h0 * 2000.0 + vx * seconds + sway) % 2000.0 + 2000.0) % 2000.0) - 40.0
+                edge_fade = min(1.0, max(0.0, (py + 20.0) / 160.0)) * min(1.0, max(0.0, (1100.0 - py) / 120.0))
+                twinkle = 0.65 + 0.35 * math.sin(seconds * (1.8 + 2.2 * h3) + i * 1.7)
+                alpha = min(0.90, s["overlay_particles"] * (0.18 + 0.42 * h2) * twinkle * (0.75 + 0.55 * energy) * edge_fade)
+                if alpha <= 0.005:
+                    continue
+                mix_t = 0.20 + 0.55 * h2
+                rgb = tuple(round((1.0 - mix_t) * e + mix_t * m) for e, m in zip(rgb_end, rgb_main))
+                cx = px * self.scale
+                cy = py * self.scale
+                if i % 4 == 0:
+                    length = (18.0 + 28.0 * h2) * (1.0 + 0.35 * energy) * self.scale
+                    thickness = (1.4 + 1.4 * h2) * self.scale
+                    angle = math.atan2(-vy, vx)
+                    dx = math.cos(angle) * length * 0.5
+                    dy = math.sin(angle) * length * 0.5
+                    x1, y1 = cx - dx, cy - dy
+                    x2, y2 = cx + dx, cy + dy
+                    for pass_width, pass_alpha_scale in ((thickness * 2.6, 0.20), (thickness, 0.78)):
+                        a_u8 = round(alpha * pass_alpha_scale * 255.0)
+                        if a_u8 <= 0:
+                            continue
+                        r_cap = pass_width * 0.5
+                        pts = []
+                        for k in range(6):
+                            theta = angle - math.pi * 0.5 + math.pi * k / 5.0
+                            pts.append((x2 + r_cap * math.cos(theta), y2 + r_cap * math.sin(theta)))
+                        for k in range(6):
+                            theta = angle + math.pi * 0.5 + math.pi * k / 5.0
+                            pts.append((x1 + r_cap * math.cos(theta), y1 + r_cap * math.sin(theta)))
+                        draw.polygon(pts, fill=(*rgb, a_u8))
+                else:
+                    radius = (1.6 + 3.2 * (h2 ** 1.3)) * (1.0 + 0.25 * energy) * self.scale
+                    for pass_r, pass_alpha_scale in ((radius * 2.4, 0.22), (radius, 0.85)):
+                        a_u8 = round(alpha * pass_alpha_scale * 255.0)
+                        if a_u8 > 0:
+                            draw.ellipse((cx - pass_r, cy - pass_r, cx + pass_r, cy + pass_r), fill=(*rgb, a_u8))
+            canvas = Image.alpha_composite(canvas.convert("RGBA"), p_layer).convert("RGB")
         if self.text_box:
             canvas.paste(self.text,self.text_box,self.text.getchannel("A"))
         if s["scale"] != 1:
@@ -485,6 +620,8 @@ def stream_frames(pipe, work, settings, tracks, duration, ffmpeg, cache):
 def gpu_scene(work, s, ffmpeg):
     bg_motion = bool(s["background_enabled"] and s["motion_enabled"] and (s["background_pulse"] or s["background_shake"]))
     if (not s["enabled"] or s["text_enabled"] or s["scale"] != 1 or s["opacity"] != 1
+            or s["bottom_mist"] or s["overlay_particles"] or s["edge_aura"]
+            or (s["ribbon_wave"] and s["spectrum_glow"])
             or (s["background_enabled"] and (work / "background.mp4").exists())
             or (bg_motion and (s["vignette"] or s["background_scale"] < 1 or s["background_x"] != .5 or s["background_y"] != .5))):
         return None

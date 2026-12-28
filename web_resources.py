@@ -119,40 +119,45 @@ class Resources:
             item = next((item for item in entries if item["kind"] == kind and item["id"] == identifier), None)
             if item is None:
                 raise FileNotFoundError
-            if item["protected"]:
-                raise ResourceBusy(item["reason"])
-            if kind == "upload":
-                metadata = self.store.upload(identifier)
-                paths = [self.store.uploads / metadata["stored"], self.store.uploads / (identifier + ".json")]
-            elif kind == "subject":
-                paths = [self.store.subjects / (identifier + ext) for ext in (".png", ".part")]
-            else:
-                paths = [{"job": self.store.jobs / identifier, "work": self.store.jobs / identifier / "work",
-                          "preview": self.store.previews / identifier}[kind]]
-            # Preflight every descendant before deleting anything. Keep job metadata on partial failure.
-            files = [file for path in paths for file in self.files(path)]
-            if kind == "job":
-                files.sort(key=lambda path: path.name in {"request.json", "state.json"})
-            backups = {}
-            if kind == "job":
-                backups = {path: path.read_bytes() for path in files if path.name in {"request.json", "state.json"}}
-            removed = 0
-            try:
-                for file in files:
-                    self.checked(file)
-                    size = file.stat().st_size
-                    file.unlink()
-                    removed += size
-                for path in paths:
-                    if path.is_dir():
-                        self.remove_empty(path)
-            except OSError as exc:
-                for path, content in backups.items():
-                    if not path.exists():
-                        path.parent.mkdir(parents=True, exist_ok=True)
-                        path.write_bytes(content)
-                raise ResourceFailure(f"Chưa xóa hết tài nguyên (đã giải phóng {removed} byte). Đóng tệp đang mở rồi tải lại danh sách và thử lại.") from exc
-            return {"deleted": True, "bytes": removed}
+            return self._delete_entry(item)
+
+    def _delete_entry(self, item: dict) -> dict:
+        """Caller holds the manager lock from inventory through removal."""
+        kind, identifier = item["kind"], valid_id(item["id"])
+        if item["protected"]:
+            raise ResourceBusy(item["reason"])
+        if kind == "upload":
+            metadata = self.store.upload(identifier)
+            paths = [self.store.uploads / metadata["stored"], self.store.uploads / (identifier + ".json")]
+        elif kind == "subject":
+            paths = [self.store.subjects / (identifier + ext) for ext in (".png", ".part")]
+        else:
+            paths = [{"job": self.store.jobs / identifier, "work": self.store.jobs / identifier / "work",
+                      "preview": self.store.previews / identifier}[kind]]
+        # Preflight every descendant before deleting anything. Keep job metadata on partial failure.
+        files = [file for path in paths for file in self.files(path)]
+        if kind == "job":
+            files.sort(key=lambda path: path.name in {"request.json", "state.json"})
+        backups = {}
+        if kind == "job":
+            backups = {path: path.read_bytes() for path in files if path.name in {"request.json", "state.json"}}
+        removed = 0
+        try:
+            for file in files:
+                self.checked(file)
+                size = file.stat().st_size
+                file.unlink()
+                removed += size
+            for path in paths:
+                if path.is_dir():
+                    self.remove_empty(path)
+        except OSError as exc:
+            for path, content in backups.items():
+                if not path.exists():
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(content)
+            raise ResourceFailure(f"Chưa xóa hết tài nguyên (đã giải phóng {removed} byte). Đóng tệp đang mở rồi tải lại danh sách và thử lại.") from exc
+        return {"deleted": True, "bytes": removed}
 
     def delete_all(self) -> dict:
         """Remove every inventoried resource that is not in use by an active job."""
@@ -167,12 +172,13 @@ class Resources:
             upload_ids = []
             job_ids = []
             for item in entries:
-                if item["protected"]:
+                # Each work row belongs to a job already handled above.
+                # Reuse the locked inventory, never rescan the entire cache per row.
+                if item["protected"] or item["kind"] == "work":
                     continue
                 try:
-                    result = self.delete(item["kind"], item["id"])
+                    result = self._delete_entry(item)
                 except FileNotFoundError:
-                    # A job row may already have removed its separate work row.
                     continue
                 removed_bytes += result["bytes"]
                 removed_count += 1

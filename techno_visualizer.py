@@ -201,6 +201,155 @@ class AuraWave:
             buf[row,self.x,3] = np.rint(255*alpha)
 
 
+class _NeonTitle:
+    """Indexed 1080p overlay for Nocturn Dark's classic twin spectrum."""
+    def __init__(self, font_path, text, accent, shake, timeline, fps, effect):
+        self.dream = effect == "dream"
+        self.fps = fps
+        self.shake, self.timeline = shake, timeline
+        self.mask = np.zeros((1080, 1920), np.uint8)
+        self.image = Image.frombuffer("L", (1920, 1080), self.mask, "raw", "L", 0, 1)
+        self.image.readonly = 0
+        self.draw = ImageDraw.Draw(self.image)
+        size = 100
+        while True:
+            font = ImageFont.truetype(str(font_path), size)
+            spacing = round_half_up(size * .1)
+            width = font.getlength(text) + len(text)*spacing
+            if width <= 1920*.84 or size <= 18:
+                break
+            size -= 2
+        self.size = size
+        self.step = min(1920*.78, width*1.12)/56
+        self.glyphs = Image.new("L", (math.ceil(width)+128, size*2+64))
+        draw = ImageDraw.Draw(self.glyphs)
+        x = 64
+        for char in text:
+            draw.text((x, self.glyphs.height/2-size*.06), char, font=font, anchor="lm", fill=255, stroke_width=1)
+            x += font.getlength(char)+spacing
+        self.stamps = {}
+        self.palette = bytearray(1024)
+        def ink(i, rgb, opacity):
+            self.palette[4*i:4*i+4] = bytes((*rgb[::-1], opacity))
+        ink(1, accent, 255)
+        ink(2, (255, 0, 127), 110)
+        ink(3, (0, 229, 255), 110)
+        for i, alpha in enumerate((12, 28, 54, 88, 133, 185, 226, 255), 4):
+            ink(i, tuple(round(c+(255-c)*.25) for c in accent) if i >= 10 else accent, alpha)
+        ink(12, (255, 190, 225), 255)
+        ink(13, (255, 255, 255), 240)
+        if self.dream:
+            for i in (2, 3, 12, 13):
+                ink(i, accent, 0)
+        if timeline:
+            layout, _, reference, _ = timeline
+            ink(14, (160,175,160) if reference else (80,80,80), 219)
+            ink(15, (208,215,208) if reference else (255,255,255), 255)
+            self.clock = ImageFont.truetype(str(font_path), layout.timer_size)
+            self.second = -1
+        self.particles = []
+        for i in range(40):
+            seed = ((i+1)*0x9e3779b1) & 0xffffffff
+            def rand():
+                nonlocal seed
+                seed ^= (seed << 13) & 0xffffffff
+                seed ^= seed >> 17
+                seed ^= (seed << 5) & 0xffffffff
+                return seed / 4294967296
+            self.particles.append((rand(), rand(), 1.5+rand()*4.5, .00004+rand()*.00012, (rand()-.5)*.00006, .2+rand()*.5))
+
+    def stamp(self, pulse):
+        # Quantize only the small title sprite, never the background or bar heights.
+        key = round(pulse*24)
+        if key not in self.stamps:
+            scale = 1 + key*.065/24
+            glyph = self.glyphs.resize(tuple(round(v*scale) for v in self.glyphs.size), Image.Resampling.BILINEAR)
+            a = np.asarray(glyph, dtype=np.float32)/255
+            for radius in (2, 5, 14+key*.7):
+                blur = np.asarray(glyph.filter(ImageFilter.GaussianBlur(radius)), dtype=np.float32)/255
+                a += (1-a)*blur
+            indexed = np.digitize(a*255, [6,20,41,71,110,159,205,241]).astype(np.uint8)
+            indexed[indexed>0] += 3
+            sprite = Image.fromarray(indexed)
+            self.stamps[key] = sprite, sprite.point([0]+[255]*255)
+        return self.stamps[key]
+
+    def render(self, index, pulse, levels):
+        self.mask.fill(0)
+        d = self.draw
+        now = index*1000/self.fps
+        motion = pulse*self.shake*(.45 if self.dream else 1.25)
+        cx = 960 + math.sin(now*.047)*motion*12
+        cy = 1080*.76 + math.cos(now*.061)*motion*8
+        scale = 1+pulse*.065
+        slope = math.sin(now*.035)*pulse*.003
+        if self.dream:
+            for ink, alpha in zip((2,3,12,13), (.26,.39,.51,.64)):
+                self.palette[4*ink+3] = round(255*alpha*(.7+pulse*.5))
+        for i,(x,y,r,vy,vx,alpha) in enumerate(self.particles):
+            px = ((x+vx*index*30/self.fps+.05)%1.1-.05)*1920
+            py = ((y-vy*index*30/self.fps+.05)%1.1-.05)*1080
+            r *= 1+pulse*.3
+            if self.dream:
+                d.ellipse((px-r-5,py-r-5,px+r+5,py+r+5), fill=4)
+                ink = (2,3,12,13)[int((alpha-.2)*8)]
+            else:
+                ink = 2+i%2
+            d.ellipse((px-r,py-r,px+r,py+r), fill=ink)
+        step = self.step*scale
+        width = max(2.5, step*.58)
+        gap = self.size*.78*scale
+        bars = []
+        for i,level in enumerate(levels):
+            h = max(4,level*self.size*.86)*scale
+            for j in (i,55-i):
+                x = cx+(j-28)*step
+                y = cy+(x-cx)*slope
+                bars.append((x,y-gap-h,x+width-1,y-gap+h*.18))
+                bars.append((x,y+gap-h*.18,x+width-1,y+gap+h))
+        # Draw the farthest halo first so adjacent bars share the light.
+        # Three opacity bands avoid a full-canvas blur on every audio hop.
+        for pad, ink in ((10,5), (6,6), (3,7)):
+            for x,y,right,bottom in bars:
+                d.rectangle((x-pad,y-pad,right+pad,bottom+pad), fill=ink)
+        for x,y,right,bottom in bars:
+            d.rectangle((round(x),round(y),round(right),round(bottom)), fill=1)
+        stamp, mask = self.stamp(pulse)
+        self.image.paste(stamp, (round(cx-stamp.width/2),round(cy-stamp.height/2)), mask)
+        if not self.dream:
+            # The Canvas HUD inherits the title transform. Only its upper left is visible.
+            def point(x,y):
+                return round(cx+scale*(x-y*slope)), round(cy+scale*(y+x*slope))
+            d.line([point(55,95),point(55,50),point(145,50)], fill=3, width=2)
+            d.line([point(155,50),point(180,50)], fill=13, width=3)
+            d.line([point(195,75),point(205,85),point(195,95),point(185,85),point(195,75)], fill=13, width=2)
+            if pulse>.06:
+                pts = [point(*p) for p in _generate_lightning((75,0),(270,250),(index*100//(7*self.fps))*101,45)]
+                self.palette[12*4+3] = round(242*pulse)
+                d.line(pts, fill=2, width=4)
+                d.line(pts, fill=12, width=2)
+        if self.timeline:
+            from config import timestamp
+            layout,total,ref,times = self.timeline
+            x,y,w,h = layout.bar_x,layout.bar_y,layout.bar_w,layout.bar_h
+            pos = x+round(w*min(1,index/self.fps/total))
+            d.rectangle((x,y,x+w-1,y+h-1), fill=14)
+            d.rectangle((x,y,pos,y+h-1), fill=1)
+            r = 8 if ref else 7
+            d.ellipse((pos-r,y+h/2-r,pos+r,y+h/2+r), fill=1)
+            if times:
+                if self.second != index//self.fps:
+                    self.second = index//self.fps
+                    self.labels = Image.new("L",(w,self.clock.size+8))
+                    labels = ImageDraw.Draw(self.labels)
+                    labels.fontmode = "1"
+                    labels.text((4 if ref else 0,0),timestamp(self.second,not ref and total>=3600),
+                                font=self.clock,anchor="lt",fill=15 if ref else 1)
+                    labels.text((w-10 if ref else w,0),timestamp(total,total>=3600),font=self.clock,anchor="rt",fill=15)
+                    self.label_mask = self.labels.point([0]+[255]*255)
+                self.image.paste(self.labels,(x,layout.timer_y),self.label_mask)
+
+
 def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: float,
                           width: int, height: int, canvas_width: int, font_path: Path,
                           text: str = "TECHNO MIX", accent: tuple[int, int, int] = (57, 255, 20),
@@ -211,7 +360,7 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                           palette_bottom: bool = False,
                           canvas_height: int | None = None,
                           transport_height: int | None = None, wave_strength: float = 1.25,
-                          submit_cyber=None, analysis_frames=None, start_seconds=0) -> None:
+                          submit_cyber=None, analysis_frames=None, start_seconds=0, timeline=None) -> None:
     """Decode one audio hop at a time and emit a transparent, compact HUD frame."""
     import tempfile
 
@@ -228,7 +377,12 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
         round_half_up(canvas_width * 9 / 16) if canvas_width >= 640 else height
     )
     bottom_beat = effect in VIZZY or effect in {"mix", "aura_wave"} or beat_style != "classic"
-    if not bottom_beat:
+    neon = not bottom_beat and effect in {"cyber", "dream"} and (submit_cyber or analysis_frames is not None)
+    if neon:
+        classic_bins = 2 + np.rint((np.arange(27,-1,-1)/27)**1.7*1021).astype(int)
+        if submit_cyber:
+            title = _NeonTitle(font_path, text, accent, shake, timeline, fps, effect)
+    elif not bottom_beat:
         font_size = max(16, round(canvas_width * .052))
         font = ImageFont.truetype(str(font_path), font_size)
         tracking = max(1, round(font_size * .08))
@@ -414,6 +568,19 @@ def stream_techno_overlay(pipe: BinaryIO, audio: Path, ffmpeg: str, duration: fl
                     pulse = max(pulse, min(0.65, (kick - 0.12) * 1.25 * bounce))
                 kick_average += (kick - kick_average) * (1 - math.exp(-1 / (fps * 0.35)))
                 previous_kick = kick
+
+                if neon:
+                    # Web Audio byte-frequency range is -100 to -30 dB.
+                    db = 20*np.log10(np.maximum(magnitudes[classic_bins]*.21, 1e-8))
+                    raw = np.clip((db+100)/70,0,1)
+                    smooth_bars[:] = smooth_bars*.56 + np.minimum(1,raw*sensitivity*1.4)*.44
+                    levels = np.minimum(1, smooth_bars.astype(float)**.88*(1+pulse*.24)).tolist()
+                    if analysis_frames is not None:
+                        analysis_frames.append([pulse,*levels])
+                    else:
+                        title.render(frame_index,pulse,levels)
+                        submit_cyber(pipe,frame_index,pulse,title.mask,title.palette)
+                    continue
 
                 if aura is not None:
                     aura.draw(bottom_rgba_buf, bottom_draw, magnitudes, frame_index, sensitivity, wave_strength)

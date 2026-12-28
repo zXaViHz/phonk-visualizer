@@ -12,6 +12,45 @@ import numpy as np
 
 
 class CyberParity(unittest.TestCase):
+    def test_nocturn_cyber_classic_neon_rates(self):
+        self.check_neon_rates("cyber")
+
+    def test_nocturn_dream_classic_neon_rates(self):
+        self.check_neon_rates("dream")
+
+    def check_neon_rates(self, effect):
+        studio = IsolatedStudioServer()
+        self.addCleanup(studio.close)
+        studio.start()
+        audio_id = studio.upload_id("wav_beat")
+        for fps, preset in ((24, "neon24"), (30, "fast")):
+            status, body = studio.http_json("POST", "/api/cyber/analysis",
+                dict(audio_id=audio_id, style="classic", effect=effect, chunk=0, bounce=1, sensitivity=1, fps=fps))
+            self.assertEqual(status, 200)
+            levels = np.asarray(body["frames"])
+            self.assertEqual(levels.shape, (fps*2, 29))
+            self.assertGreater(levels[:, 0].max(), .5)
+            self.assertGreater(levels[:, 1:].max(), .5)
+            self.assertTrue(np.all((levels >= 0) & (levels <= 1)))
+            job, path, probe = studio.export_mp4("cover_textured", "wav_beat",
+                dict(visualizer_mode="techno", techno_effect=effect, techno_beat_style="classic",
+                     techno_color="#FFFFFF", render_preset=preset, show_timeline_bar=fps==24,
+                     show_timeline_times=True), preview_seconds=1.5)
+            _assert_valid_mp4_probe(self, probe, 1920, 1080, fps)
+            self.assertEqual(int(probe["streams"][0]["nb_frames"]), int(fps*1.5))
+            work = studio.data_dir / "jobs" / job["id"] / "work"
+            self.assertFalse((work / "cyber-fallback.log").exists())
+            if (ROOT / ".runtime/cyber_mix_v3.dll").exists() and os.name == "nt":
+                from numpy._core._multiarray_umath import __cpu_features__ as cpu
+                if all(cpu.get(k) for k in ("AVX2","FMA3","BMI2")):
+                    self.assertIn("mpegts", (work / "ffmpeg.log").read_text(errors="replace"))
+            frame = studio.extract_mp4_frame(path, fps//2)
+            self.assertGreater((frame[775:865,550:1370].min(axis=2)>225).sum(), 9000)
+        code, _ = studio.http_json("POST", "/api/jobs", dict(
+            image_id=studio.upload_id("cover_textured"), audio_ids=[audio_id],
+            settings=dict(visualizer_mode="techno_mix", render_preset="neon24")))
+        self.assertEqual(code, 422)
+
     def test_thin_columns_match_reference_mask(self):
         from PIL import ImageDraw
         from veed_bars_styles import render_veed_bar_style

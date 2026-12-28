@@ -46,9 +46,14 @@ function formatTime(value, hours=false) {
 function formatBytes(value) { return value>=1024**3 ? (value/1024**3).toFixed(2)+' GB' : value>=1024**2 ? (value/1024**2).toFixed(1)+' MB' : (value/1024).toFixed(1)+' KB'; }
 function readyTracks() { return state.audio.filter(track=>track.id && !track.error); }
 function totalDuration() { return readyTracks().reduce((sum,track)=>sum+track.duration,0); }
+function isNeon(s) {
+  return s.visualizer_mode==='techno' && (s.techno_effect==='cyber' || (state.dreamNeon && s.techno_effect==='dream')) && s.techno_beat_style==='classic';
+}
 function currentSettings() {
   const result={...DEFAULTS};
   for(const [key,id] of Object.entries(FIELD_IDS)) result[key]=$(id).type==='checkbox'?$(id).checked:$(id).type==='range'?Number($(id).value):$(id).value;
+  // Mix hides the title input, but old projects can still have an empty value.
+  result.techno_text=result.techno_text.trim()||DEFAULTS.techno_text;
   if(result.visualizer_mode==='vizzy'){
     const vizzyValue=$('vizzy-effect')?.value;
     result.visualizer_mode='techno';
@@ -65,10 +70,12 @@ function currentSettings() {
   }else if(result.techno_effect!=='phonk-aura'&&!VIZZY_EFFECT_IDS.includes(result.techno_effect)&&!TECHNO_EFFECT_IDS.includes(result.techno_effect)){
     result.techno_effect=DEFAULTS.techno_effect;
   }
+  if(result.render_preset==='neon24' && (!isNeon(result)||!['auto','cpu'].includes(result.encoder)||!state.neon24))result.render_preset='fast';
   result.color=result.color.toUpperCase();result.techno_color=result.techno_color.toUpperCase();return result;
 }
 let lastVisualizerMode = null, timelineBeforeMix = null;
 function applySettings(settings) {
+  if(!settings.techno_text?.trim())settings={...settings,techno_text:DEFAULTS.techno_text};
   if(typeof phonkAura!=='undefined') phonkAura.set(settings.phonk_aura||phonkAura.defaults);
   // The saved renderer ID can belong to an AURA or Vizzy layout rather than
   // an option in the Techno dropdown. Restore each ID to its own control.
@@ -116,7 +123,11 @@ async function api(path, options={}) {
   if(!response.ok) throw Object.assign(new Error(describeError(data)), {status:response.status,detail:data.detail});
   return data;
 }
-function post(path, payload) { return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); }
+function post(path, payload) {
+  const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)};
+  if(path==='/api/preview')options.signal=AbortSignal.timeout(60000);
+  return api(path,options);
+}
 function uploadFile(file,onProgress) {
   return new Promise((resolve,reject)=>{
     const request=new XMLHttpRequest(); request.open('PUT','/api/uploads?name='+encodeURIComponent(file.name));
@@ -274,7 +285,10 @@ function syncSettings() {
   $('techno-controls').hidden=!techno;$('phonk-controls').hidden=techno;
   if(technoPreset&&state.currentAudioId===null)technoPreset.reset();
   $('format-size').textContent=settings.render_preset==='draft'?'1280 × 720':'1920 × 1080';
-  $('format-fps').textContent=settings.render_preset==='draft'?'24 FPS':'30 FPS';
+  const neonOption=$('render-preset').querySelector('[value="neon24"]');
+  neonOption.hidden=neonOption.disabled=!(state.neon24 && isNeon(settings) && ['auto','cpu'].includes(settings.encoder));
+  if($('render-preset').value==='neon24' && neonOption.disabled)$('render-preset').value='fast';
+  $('format-fps').textContent=['draft','neon24'].includes(settings.render_preset)?'24 FPS':'30 FPS';
   $('render-preset-hint').textContent=settings.render_preset==='draft'?'720p / 24 fps: giảm thời gian dựng và độ chi tiết hình ảnh. Âm thanh AAC stereo 192 kbps.':settings.render_preset==='balanced'?'Full HD 1080p / 30 fps: ưu tiên chi tiết và hiệu quả nén, có thể dựng lâu hơn.':'Full HD 1080p / 30 fps: ưu tiên tốc độ dựng. Âm thanh AAC stereo 192 kbps.';
   if(techno&&settings.render_preset!=='draft')$('render-preset-hint').textContent=settings.render_preset==='balanced'?'Techno giữ 1080p/30fps, ưu tiên chi tiết; bitrate video tối đa 12 Mbps.':'Techno giữ 1080p/30fps, nén CPU nhanh hơn; bitrate video tối đa 8 Mbps. Có thể giảm chi tiết khi chuyển động mạnh; chọn Ưu tiên chất lượng nếu cần.';
   if(techno && settings.techno_effect==='cyber' && settings.render_preset!=='draft'){
@@ -283,6 +297,11 @@ function syncSettings() {
       : 'Cyber 1080p/30 fps · Cân bằng tốc độ và dung lượng (~4 GB/giờ, tối đa 10 Mbps).';
   }
   $('encoder-hint').textContent=settings.encoder==='auto'?'Tự động ưu tiên CPU trên máy có từ 8 luồng; máy ít luồng thử GPU trước. Tốc độ tùy phần cứng và hiệu ứng.':settings.encoder==='cpu'?'Dùng CPU; số luồng tự điều chỉnh theo máy. Độ phân giải và FPS theo chế độ xuất.':'Thử GPU đã chọn; nếu encoder gặp lỗi, ứng dụng thử bộ dựng khác. Độ phân giải và FPS theo chế độ xuất.';
+  if(isNeon(settings) && ['auto','cpu'].includes(settings.encoder) && ['fast','neon24'].includes(settings.render_preset)){
+    $('render-preset-hint').textContent=!state.neon24?'Mở lại START.cmd sau khi đóng máy chủ cũ để dùng Neon nhanh.':
+      settings.render_preset==='neon24'?'Neon nhanh · 1080p/24 fps. Hai dải neon và chữ giữ theo nhạc. Chuyển động kém mượt hơn 30 fps.':
+      'Hai dải neon · 1080p/30 fps. Chọn Neon nhanh để xuất ở 24 fps. CPU dùng tối đa 16 Mbps.';
+  }
   if(settings.techno_effect==='phonk-aura' && settings.visualizer_mode==='techno' && settings.render_preset==='fast' && settings.encoder==='cpu'){
     $('encoder-hint').textContent='CPU mã hóa MP4. Khi cảnh và GPU hỗ trợ, GPU ghép ảnh và sóng để tăng tốc.';
   }
@@ -349,6 +368,11 @@ $('quick-aura-wave').addEventListener('click',()=>{
   $('visualizer-mode').dispatchEvent(new Event('change', {bubbles:true}));
 });
 $('quick-speed').addEventListener('click',()=>{
+  if(state.neon24 && isNeon(currentSettings())){
+    $('encoder').value='cpu';$('render-preset').value='neon24';syncSettings();
+    toast('Đã chọn Neon nhanh · Full HD 1080p / 24 fps.');
+    return;
+  }
   $('encoder').value='auto';$('render-preset').value='fast';syncSettings();
   toast('Đã chọn xuất nhanh Full HD 1080p / 30 fps, âm thanh AAC stereo.');
 });
@@ -460,13 +484,14 @@ function updateControls() {
   $('play-button').disabled=!hasAudio;$('seek').disabled=!hasAudio;
   $('total-time').textContent=formatTime(totalDuration());
   const mix=totalDuration();
-  $('export-summary').textContent=state.uploads?'Đang tải và đọc tệp của bạn…':ready?`${readyTracks().length} bài · ${formatTime(mix)} · ${$('visualizer-mode').value==='phonk-aura' ? phonkAura.settings.output_height+'p / '+phonkAura.settings.fps+'fps' : currentSettings().render_preset==='draft'?'720p / 24fps':'1080p / 30fps'}`:!state.image?.id?'Thêm thumbnail và ít nhất một tệp nhạc.':!hasAudio?'Thêm nhạc để tạo sóng và dựng video.':busy?'Video đang được dựng trên máy của bạn.':'Đang kiểm tra bộ dựng video…';
+  $('export-summary').textContent=state.uploads?'Đang tải và đọc tệp của bạn…':ready?`${readyTracks().length} bài · ${formatTime(mix)} · ${$('visualizer-mode').value==='phonk-aura' ? phonkAura.settings.output_height+'p / '+phonkAura.settings.fps+'fps' : currentSettings().render_preset==='draft'?'720p / 24fps':currentSettings().render_preset==='neon24'?'1080p / 24fps':'1080p / 30fps'}`:!state.image?.id?'Thêm thumbnail và ít nhất một tệp nhạc.':!hasAudio?'Thêm nhạc để tạo sóng và dựng video.':busy?'Video đang được dựng trên máy của bạn.':'Đang kiểm tra bộ dựng video…';
   $('preview-placeholder').hidden=Boolean(state.base);
   $('preview-caption').textContent=!state.image?.id?'Chọn ảnh và nhạc để xem trước. Nhấn phát để kiểm tra sóng.':!hasAudio?'Bố cục đang hiển thị. Thêm nhạc để nghe và xem sóng.':currentSettings().shuffle?'Bản xuất sẽ xáo trộn bài. Trình nghe thử phát theo danh sách đang hiển thị.':'Nhấn phát để nghe và xem sóng theo chính audio đã chọn.';
   state.dirty=true;
 }
 
 function queuePreview(delay=650) { clearTimeout(previewTimer);previewTimer=setTimeout(updatePreview,delay); }
+$('retry-preview').addEventListener('click',()=>queuePreview(0));
 const NON_PREVIEW_KEYS = new Set(['techno_beat_style','techno_bounce','techno_sensitivity','techno_text','video_name','shuffle','seed','gpu','encoder','render_preset','wave_strength']);
 function previewLayoutKey(imageId, settings) {
   const filtered = {};
@@ -478,6 +503,7 @@ function previewLayoutKey(imageId, settings) {
   return JSON.stringify({image_id: imageId, settings: filtered});
 }
 async function updatePreview() {
+  $('retry-preview').hidden=true;
   if(!state.image?.id)return;
   if(previewRunning){previewAgain=true;return;}
   const payload={image_id:state.image.id,settings:currentSettings()};
@@ -539,7 +565,10 @@ async function updatePreview() {
     } else previewAgain=true;
   } catch(error) {
     if(state.modeTransitionWaiting){state.modeTransitionWaiting=false;state.modeTransitionFrom=null;state.dirty=true;}
-    toast(error.message,true);
+    if(layoutKey===previewLayoutKey(state.image?.id,currentSettings())){
+      $('retry-preview').hidden=false;
+      toast(error.name==='TimeoutError'?'Studio chưa trả lời sau 60 giây. Hãy thử lại bố cục.':error.message,true);
+    }
   }
   finally {
     previewRunning=false;$('preview-loading').hidden=true;
@@ -568,19 +597,25 @@ function mixElapsed() {
   if(index<0)return 0;
   return tracks.slice(0,index).reduce((sum,track)=>sum+track.duration,0)+player.currentTime;
 }
-// Read the exporter's 30 Hz envelopes independently of display refresh rate.
+// Sample the exporter's envelopes independently of display refresh rate.
 const cyberChunks = new Map();
 function cyberSignal(track, seconds, settings) {
-  if (!track || settings.visualizer_mode!=='techno_mix' || settings.techno_effect!=='cyber' ||
-      !['cyber_wave','veed_formation_thin_aligned','veed_formation_aligned'].includes(settings.techno_beat_style)) return null;
+  if (!track || (settings.techno_effect!=='cyber' && !isNeon(settings)))return null;
+  const neon=state.neon24 && isNeon(settings) &&
+    ['fast','neon24'].includes(settings.render_preset) && ['auto','cpu'].includes(settings.encoder);
+  if (!neon && (settings.visualizer_mode!=='techno_mix' ||
+      !['cyber_wave','veed_formation_thin_aligned','veed_formation_aligned'].includes(settings.techno_beat_style))) return null;
   const tracks=readyTracks(), pos=tracks.findIndex(item=>item.id===track.id);
   if(pos<0)return null;
   const elapsed=tracks.slice(0,pos).reduce((sum,item)=>sum+item.duration,0)+seconds;
   const duration=tracks.reduce((sum,item)=>sum+item.duration,0);
-  const frame=Math.max(0,Math.min(Math.ceil(duration*30)-1,Math.floor(elapsed*30+1e-7))), chunk=Math.floor(frame/300);
+  const fps=settings.render_preset==='neon24'?24:30, stride=10*fps;
+  const frame=Math.max(0,Math.min(Math.ceil(duration*fps)-1,Math.floor(elapsed*fps+1e-7))), chunk=Math.floor(frame/stride);
   const load=index=>{
     const args={audio_id:tracks[0].id,chunk:index,style:settings.techno_beat_style,
       bounce:settings.techno_bounce,sensitivity:settings.techno_sensitivity};
+    if(neon)args.fps=fps;
+    if(settings.techno_effect==='dream')args.effect='dream';
     if(tracks.length>1)args.following_ids=tracks.slice(1).map(item=>item.id);
     const key=JSON.stringify(args);
     if(!cyberChunks.has(key)){
@@ -594,8 +629,8 @@ function cyberSignal(track, seconds, settings) {
     return cyberChunks.get(key);
   };
   const entry=load(chunk);
-  if(frame%300>=210 && (chunk+1)*10<duration)load(chunk+1);
-  return {ready:entry.ready,values:entry.frames?.[frame%300]};
+  if(frame%stride>=7*fps && (chunk+1)*10<duration)load(chunk+1);
+  return {ready:entry.ready,values:entry.frames?.[frame%stride]};
 }
 let audioSelection = 0;
 async function setAudioSource(track,seconds,play) {
@@ -795,10 +830,11 @@ function drawFrame() {
     }
     if(analyser&&!player.paused){analyser.smoothingTimeConstant=0;analyser.getByteFrequencyData(technoFrequencyBytes);}
     else technoFrequencyBytes.fill(0);
-    const cyberFrame=settings.techno_effect==='cyber' ? cyberSignal(readyTracks().find(t=>t.id===state.currentAudioId),player.currentTime,settings)?.values : null;
+    const cyberFrame=settings.techno_effect==='cyber' || isNeon(settings) ? cyberSignal(readyTracks().find(t=>t.id===state.currentAudioId),player.currentTime,settings)?.values : null;
+    const fps=settings.render_preset==='neon24'?24:30;
     technoPreset.render(ctx,canvas,technoFrequencyBytes,introPreviewBase(settings,elapsed),{text:settings.techno_text,accent:settings.techno_color,
       effect:settings.techno_effect,mode:settings.visualizer_mode,beatStyle:settings.techno_beat_style,bounceIntensity:settings.techno_bounce,shakeIntensity:settings.techno_shake,
-      strength:settings.wave_strength,sensitivity:settings.techno_sensitivity,analysis,cyberFrame,elapsed:cyberFrame?Math.floor(elapsed*30+1e-7)/30:elapsed,fps:30,layers:state.technoLayers,live:!cyberFrame&&!player.paused});
+      strength:settings.wave_strength,sensitivity:settings.techno_sensitivity,analysis,cyberFrame,elapsed:cyberFrame?Math.floor(elapsed*fps+1e-7)/fps:elapsed,fps,layers:state.technoLayers,live:!cyberFrame&&!player.paused});
     drawTimeline(L,settings,elapsed,total);
     drawModeTransition();
     return;
@@ -1088,7 +1124,7 @@ async function init() {
     saved.heading_version=6;
   }
   try {
-    const health=await api('/api/health');state.ready=health.ready;
+    const health=await api('/api/health');state.ready=health.ready;state.neon24=health.neon24===true;state.dreamNeon=health.dream_neon===true;
     if(!health.ready){$('system-message').textContent='Bộ dựng video chưa sẵn sàng. Hãy mở ứng dụng bằng start-web.cmd. '+(health.error||'');$('system-message').hidden=false;}
     if(saved){await restoreAssets(saved);if(saved.job_id){try{state.activeJob=await api('/api/jobs/'+saved.job_id);showJob(state.activeJob);saveProject();if(!TERMINAL.has(state.activeJob.status))pollJob(saved.job_id);}catch(_){}}}
     else{applySettings(DEFAULTS);renderTracks();updateControls();restoringProject=false;}

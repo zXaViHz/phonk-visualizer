@@ -90,6 +90,15 @@ assert.equal(saved.techno_beat_style, 'veed_formation_thin_aligned', 'Old veed_b
 vm.runInContext("applySettings({visualizer_mode:'techno_mix',techno_beat_style:'unknown_style'})", settingsSandbox);
 saved = vm.runInContext('currentSettings()', settingsSandbox);
 assert.equal(saved.techno_beat_style, 'blocks', 'Unknown style in techno_mix must fall back to blocks');
+vm.runInContext("applySettings({visualizer_mode:'techno_mix',techno_effect:'cyber',techno_beat_style:'veed_waves',techno_text:''})",settingsSandbox);
+assert.equal(elements.get('techno-text').value,'TECHNO MIX');
+for(const [input,expected] of [['','TECHNO MIX'],['   ','TECHNO MIX'],['My Mix','My Mix']]){
+  elements.get('techno-text').value=input;
+  saved=vm.runInContext('currentSettings()',settingsSandbox);
+  assert.equal(saved.techno_text,expected);
+  assert.equal(saved.techno_effect,'cyber');
+  assert.equal(saved.techno_beat_style,'veed_waves');
+}
 console.log('Separate preset and saved-project migration passed');
 
 preset.reset();

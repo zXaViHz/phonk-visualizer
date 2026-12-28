@@ -32,6 +32,8 @@ def run(job_dir: Path, ffmpeg: str, ffprobe: str) -> int:
     try:
         status("prepare", "Đang kiểm tra bộ dựng video…", .02)
         requested_encoder = "nvidia" if settings.get("gpu") else settings.get("encoder", "cpu")
+        if settings.get("render_preset") == "neon24":
+            requested_encoder = "cpu"
         try:
             # If auto and system has high-thread CPU (>= 8 logical cores, e.g. 12th-Gen Core i5 12 threads),
             # prefer CPU libx264 which runs at 6x-8x realtime (2x-3x faster than AMD Polaris RX 580 VCE).

@@ -119,6 +119,25 @@ class WebTests(unittest.TestCase):
             time.sleep(.1)
         self.fail("Render job did not finish in time")
 
+    def test_cyber_waves_blank_hidden_title(self):
+        project = self.project()
+        settings = project["settings"]
+        settings.update(visualizer_mode="techno_mix", techno_effect="cyber",
+                        techno_beat_style="veed_waves", techno_text="", encoder="cpu",
+                        show_timeline_bar=False, show_timeline_times=False)
+        preview = {"image_id": self.image["id"], "settings": settings}
+        response = self.client.post("/api/preview", json=preview)
+        self.assertEqual(response.status_code, 200, response.text)
+        settings["techno_text"] = "   "
+        response = self.client.post("/api/jobs", json=project)
+        self.assertEqual(response.status_code, 202, response.text)
+        job = self.await_terminal(response.json()["id"])
+        self.assertEqual(job["status"], "completed", job)
+        self.assertEqual(job["settings"]["techno_text"], "TECHNO MIX")
+        self.assertEqual(job["settings"]["techno_beat_style"], "veed_waves")
+        settings["techno_text"] = "a" * 41
+        self.assertEqual(self.client.post("/api/preview", json=preview).status_code, 422)
+
     def test_upload_metadata_and_validation(self):
         self.assertEqual(self.image["width"], 1280)
         self.assertAlmostEqual(self.tracks[0]["duration"], 1.2, places=2)

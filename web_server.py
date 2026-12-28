@@ -119,7 +119,7 @@ class Settings(BaseModel):
     seed: int = Field(default=42, ge=0, le=2**32 - 1)
     gpu: bool = False
     encoder: Literal["auto", "cpu", "amd", "nvidia"] = "auto"
-    render_preset: Literal["balanced", "fast", "draft"] = "fast"
+    render_preset: Literal["balanced", "fast", "draft", "neon24"] = "fast"
     wave_strength: float = Field(default=1.25, ge=.5, le=2.5, allow_inf_nan=False)
     heading_opacity: float = Field(default=.30, ge=.1, le=1, allow_inf_nan=False)
     timeline_width: int = Field(default=100, ge=40, le=100)
@@ -140,6 +140,13 @@ class Settings(BaseModel):
         parse_color(value)
         return "#" + value.lstrip("#").upper()
 
+    @field_validator("techno_text", mode="before")
+    @classmethod
+    def default_empty_techno_title(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return cls.model_fields["techno_text"].default
+        return value
+
     @field_validator("heading", "title", "subtitle", "video_name", "techno_text")
     @classmethod
     def single_line(cls, value: str) -> str:
@@ -153,6 +160,14 @@ class PreviewRequest(BaseModel):
 
 
 class RenderRequest(PreviewRequest):
+    @field_validator("settings")
+    @classmethod
+    def validate_neon(cls, s: Settings) -> Settings:
+        if s.render_preset == "neon24" and (s.visualizer_mode != "techno" or s.techno_effect not in {"cyber", "dream"}
+                or s.techno_beat_style != "classic" or s.encoder not in ("auto", "cpu") or s.gpu):
+            raise ValueError("Neon nhanh cần Techno, Hard Techno Cyber hoặc Dream Bloom, Hai dải neon và CPU hoặc Tự động.")
+        return s
+
     audio_ids: list[str] = Field(min_length=1, max_length=300)
     mode: Literal["preview", "full"] = "preview"
     preview_seconds: float = Field(default=15, gt=0, le=60, allow_inf_nan=False)
@@ -166,11 +181,13 @@ class RenderRequest(PreviewRequest):
 
 
 class CyberAnalysisRequest(BaseModel):
+    effect: Literal["cyber", "dream"] = "cyber"
+    fps: Literal[24, 30] = 30
     model_config = ConfigDict(extra="forbid")
     audio_id: str = Field(pattern="^" + ID_PATTERN + "$")
     following_ids: list[str] = Field(default_factory=list, max_length=299)
     chunk: int = Field(ge=0)
-    style: Literal["cyber_wave", "veed_formation_aligned", "veed_formation_thin_aligned"]
+    style: Literal["classic", "cyber_wave", "veed_formation_aligned", "veed_formation_thin_aligned"]
     bounce: float = Field(ge=.5, le=2, allow_inf_nan=False)
     sensitivity: float = Field(ge=.5, le=2, allow_inf_nan=False)
 
@@ -287,7 +304,7 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
     def health():
         return {"app": APP_ID, "release": "aura-cyber-v11", "ready": tool_error is None, "error": tool_error,
                 "audio_extensions": sorted(AUDIO_EXTENSIONS), "image_limit": MAX_IMAGE_BYTES,
-                "audio_limit": MAX_AUDIO_BYTES}
+                "audio_limit": MAX_AUDIO_BYTES, "neon24": True, "dream_neon": True}
 
     def validate_upload(path: Path, metadata: dict) -> dict:
         if metadata["kind"] == "video":
@@ -473,11 +490,14 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
 
     @app.post("/api/preview")
     def preview(payload: PreviewRequest):
+        if not manager.lock.acquire(timeout=3):
+            raise HTTPException(503, "Studio đang bận xử lý tệp. Hãy thử lại sau ít giây.")
         try:
-            with manager.lock:
-                return make_preview(payload)
+            return make_preview(payload)
         except (RuntimeError, ImportError, OSError) as exc:
             raise HTTPException(422, "Không dựng được ảnh xem trước. " + str(exc)) from exc
+        finally:
+            manager.lock.release()
 
     @app.get("/api/previews/{preview_id}")
     def preview_image(preview_id: str):
@@ -530,6 +550,8 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
 
     @app.post("/api/cyber/analysis")
     def cyber_analysis(payload: CyberAnalysisRequest):
+        if payload.effect == "dream" and payload.style != "classic":
+            raise HTTPException(422, "Dream analysis requires classic")
         from techno_visualizer import stream_techno_overlay
         require_tools()
         tracks = [(uid, store.upload(uid, "audio")["duration"])
@@ -548,10 +570,10 @@ def create_app(data_dir: Path | None = None, ffmpeg: str | None = None,
                 cyber_window(store, ffmpeg, tracks, seek, min(duration, start + 10), source)
             stream_techno_overlay(None, source, ffmpeg,
                                   min(duration, start + 10) - seek, 320, 180, 320, find_font(),
-                                  bounce=payload.bounce, sensitivity=payload.sensitivity,
-                                  effect="cyber", beat_style=payload.style, palette_bottom=True,
+                                  bounce=payload.bounce, sensitivity=payload.sensitivity, fps=payload.fps,
+                                  effect=payload.effect, beat_style=payload.style, palette_bottom=True,
                                   analysis_frames=frames, start_seconds=0 if payload.following_ids else seek)
-        return {"frames": frames[(start - seek) * 30:]}
+        return {"frames": frames[(start - seek) * payload.fps:]}
 
     @app.post("/api/phonk-aura/analysis")
     def aura_analysis(payload: AuraAnalysisRequest):

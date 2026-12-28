@@ -280,9 +280,14 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
                  title_offset_y: int = 0, subtitle_offset_y: int = 0,
                  phonk_aura: dict | None = None, aura_tracks: list | None = None,
                  aura_cache: Path | None = None, aura_accelerated: bool = False) -> None:
+    neon24 = render_preset == "neon24"
+    if neon24:
+        if visualizer_mode != "techno" or techno_effect not in {"cyber", "dream"} or techno_beat_style != "classic":
+            raise ValueError("Neon 24 fps requires Cyber or Dream classic")
+        render_preset = "fast"
     if render_preset not in {"balanced", "fast", "draft"}:
         raise ValueError("Unknown render preset: " + render_preset)
-    L = render_layout(style, 24 if render_preset == "draft" else 30,
+    L = render_layout(style, 24 if neon24 or render_preset == "draft" else 30,
                       720 if render_preset == "draft" else 1080, timeline_width, timeline_offset,
                       composition_side)
     aura = visualizer_mode == "techno" and techno_effect == "phonk-aura"
@@ -433,26 +438,53 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
         writer = lambda pipe: stream_spectrum(pipe, audio, ffmpeg, render_duration,
                                                wave_width, L.wave_h, color, L.fps,
                                                wave_strength, work / "spectrum.log", alpha_only=True)
-    direct = None
-    if (visualizer_mode == "techno" and techno_effect == "cyber"
-            and techno_beat_style in {"cyber_wave", "veed_formation_aligned", "veed_formation_thin_aligned"}
-            and render_preset == "fast" and encoder == "libx264" and not particles and not show_timeline_bar):
+    direct_writer = None
+    copy_audio = None
+    neon = techno_beat_style == "classic" and techno_effect in {"cyber", "dream"}
+    if aura and not scene and encoder == "libx264" and render_preset in {"fast", "balanced", "draft"}:
+        try:
+            from aura_mix import can_copy_audio, prepare as prepare_aura
+            if render_preset == "balanced":
+                aura_args = ("16M", "32M", "20", "veryfast", None)
+            elif render_preset == "draft":
+                aura_args = ("6M", "12M", "23", "ultrafast", "bframes=0")
+            else:
+                aura_args = ("10M", "20M", "23", "ultrafast", techno_fast_x264)
+            aura_direct = prepare_aura(work, aura_settings, *aura_args)
+            if aura_direct is not None:
+                tracks = aura_tracks or [(audio, total)]
+                cache_dir = aura_cache or work / "aura-analysis"
+                copy_audio = can_copy_audio
+                def encode_aura(pipe):
+                    with aura_direct(pipe, tracks, render_duration, cache_dir, ffmpeg) as drive:
+                        drive()
+                direct_writer = encode_aura
+        except (ImportError, OSError, RuntimeError, ValueError, AttributeError) as exc:
+            print(f"Aura CPU fallback: {exc}", flush=True)
+    elif (visualizer_mode == "techno"
+            and (neon or techno_effect == "cyber" and techno_beat_style in {"cyber_wave", "veed_formation_aligned", "veed_formation_thin_aligned"})
+            and render_preset == "fast" and encoder == "libx264" and not particles and (neon or not show_timeline_bar)):
         try:
             from cyber_mix import can_copy_audio, prepare
-            direct = prepare(work, base, ffmpeg, techno_shake, mix_maxrate, mix_buffer, crf_map["fast"],
-                             thin_aligned=techno_beat_style == "veed_formation_thin_aligned",
-                             x264_params=techno_fast_x264)
+            cyber_direct = prepare(work, base, ffmpeg, techno_shake, "16M" if neon else mix_maxrate,
+                                   "32M" if neon else mix_buffer, crf_map["fast"], fps=L.fps, effect=techno_effect,
+                                   thin_aligned=techno_beat_style == "veed_formation_thin_aligned",
+                                   x264_params="merange=4" if neon else techno_fast_x264)
+            if cyber_direct is not None:
+                copy_audio = can_copy_audio
+                def encode_cyber(pipe):
+                    with cyber_direct(pipe) as submit:
+                        stream_techno_overlay(pipe, audio, ffmpeg, render_duration, L.width, L.height,
+                                              L.width, font, techno_text, techno_color, techno_bounce,
+                                              techno_sensitivity, L.fps, work / "spectrum.log", techno_effect,
+                                              techno_shake, techno_beat_style, palette_bottom=True,
+                                              canvas_height=L.height, submit_cyber=submit,
+                                              timeline=(L,total,style=="youtube",show_timeline_times) if show_timeline_bar else None)
+                direct_writer = encode_cyber
         except (ImportError, OSError, RuntimeError, ValueError, AttributeError) as exc:
             print(f"Cyber CPU fallback: {exc}", flush=True)
-    if direct:
-        def encode(pipe):
-            with direct(pipe) as submit:
-                stream_techno_overlay(pipe, audio, ffmpeg, render_duration, L.width, L.height,
-                                  L.width, font, techno_text, techno_color, techno_bounce,
-                                  techno_sensitivity, L.fps, work / "spectrum.log", techno_effect,
-                                  techno_shake, techno_beat_style, palette_bottom=True,
-                                  canvas_height=L.height, submit_cyber=submit)
-        audio_args = (["-c:a", "copy"] if can_copy_audio(audio, render_duration) else
+    if direct_writer:
+        audio_args = (["-c:a", "copy"] if copy_audio(audio, render_duration) else
                       ["-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2"])
         # Reserve the sample tables up front instead of relocating gigabytes
         # of media after encoding. Fall back to faststart for very long files.
@@ -464,12 +496,12 @@ def render_video(base: Path, audio: Path, work: Path, output: Path, font: Path,
         if progress_file:
             mux += ["-progress", str(progress_file), "-stats_period", "1"]
         try:
-            run_tool(mux + [str(partial)], cwd=work, log=work / "ffmpeg.log", input_writer=encode)
+            run_tool(mux + [str(partial)], cwd=work, log=work / "ffmpeg.log", input_writer=direct_writer)
         except (OSError, RuntimeError, ValueError, AttributeError) as exc:
             # Preserve diagnostics if the optional library/driver fails mid-stream.
-            (work / "cyber-fallback.log").write_text(str(exc), encoding="utf8")
-            direct = None
-    if not direct:
+            (work / ("aura-fallback.log" if aura else "cyber-fallback.log")).write_text(str(exc), encoding="utf8")
+            direct_writer = None
+    if not direct_writer:
         run_tool(command, cwd=work, log=work / "ffmpeg.log", input_writer=writer)
     if overwrite:
         partial.replace(output)
